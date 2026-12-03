@@ -34,19 +34,19 @@ TensorFlow is configured for native Windows CPU use; no GPU is required.
 
 ```text
 data/
-  raw/             # Downloaded data (ignored; not acquired yet)
+  raw/             # TrashNet archive, source record, audit, and images (ignored)
   processed/       # Prepared data and splits (ignored)
-notebooks/         # Future exploration and experiments
+notebooks/         # Dataset exploration notebook
 src/
   __init__.py
-  data/            # Future data preparation code
+  data/            # Acquisition, validation, splitting, and tf.data pipelines
   models/          # Future model architecture code
   training/        # Future training code
   evaluation/      # Future metrics and visualization code
   inference/       # Future prediction code
 app/               # Future Streamlit application
 models/            # Generated model artifacts (ignored)
-tests/             # Environment smoke tests
+tests/             # Environment and dataset tests
 reports/
   figures/         # Generated figures (ignored)
 docs/              # Project documentation
@@ -103,10 +103,118 @@ enumerate devices. They use seed `42` for model initialization and require no
 dataset, training, saved models, or running application. At least one CPU must be
 visible; an empty GPU list is expected and accepted for this Windows CPU setup.
 
+## TrashNet acquisition and preparation
+
+Dataset attribution: **Gary Thung and Mindy Yang**,
+[TrashNet](https://github.com/garythung/trashnet), collected for Stanford CS229.
+This project uses the upstream
+[dataset-resized.zip](https://raw.githubusercontent.com/garythung/trashnet/master/data/dataset-resized.zip)
+archive, rather than the separate full-resolution dataset. The upstream repository
+includes an [MIT license](https://github.com/garythung/trashnet/blob/master/LICENSE).
+
+Run from the repository root using the existing environment:
+
+```powershell
+.\.venv\Scripts\python.exe -m src.data.download
+.\.venv\Scripts\python.exe -m src.data.prepare
+.\.venv\Scripts\python.exe -m src.data.pipeline
+.\.venv\Scripts\python.exe -m pytest -q
+```
+
+The downloader reuses the archive on later runs, checks its recorded SHA-256,
+validates ZIP destinations and CRCs, and verifies existing extracted files rather
+than overwriting differing content. macOS resource forks and `.DS_Store` files are
+excluded from extraction/auditing. Count mismatches, unexpected dataset files, and
+corrupted images are reported and stop preparation. Duplicate label conflicts are
+reported and retained, with the grouping policy below.
+
+Local records:
+
+- `data/raw/source.json`: source URL, archive size and SHA-256.
+- `data/raw/validation_report.json`: image inventory, hashes, dimensions,
+  corruption, duplicates, and count discrepancies.
+- `data/processed/train.csv`, `validation.csv`, `test.csv`: reproducible relative
+  paths, original labels, class indices, byte hashes, and decoded-pixel hashes.
+- `data/processed/class_mapping.json`, `split_summary.json`, and
+  `validation_report.json`: mapping, split configuration/counts, and fresh audit.
+
+Observed archive SHA-256:
+
+```text
+0bf472790f8b20e5c950d5b5012a9d38af0d3392efd65f8ce171334fc16b07c2
+```
+
+The checksum identifies the acquired bytes; it is not an independently published
+upstream authenticity guarantee. The source URL follows the mutable `master`
+branch; later archive changes require explicit review of the local source record.
+
+### Observed statistics and split distribution
+
+| Class (index) | Images | Train | Validation | Test |
+|---|---:|---:|---:|---:|
+| cardboard (0) | 403 | 282 | 61 | 60 |
+| glass (1) | 501 | 350 | 75 | 76 |
+| metal (2) | 410 | 287 | 62 | 61 |
+| paper (3) | 594 | 416 | 89 | 89 |
+| plastic (4) | 482 | 336 | 74 | 72 |
+| trash (5) | 137 | 96 | 20 | 21 |
+| **Total** | **2527** | **1767** | **381** | **379** |
+
+All 2,527 images match expected class counts and decode successfully: **0 corrupted
+images**, all **512×384**, **RGB**, and **3 channels**. Paper/trash imbalance is
+**4.34:1**. There are **3 exact duplicate pairs** (6 files, 3 redundant copies),
+confirmed by both byte SHA-256 and decoded RGB pixels. All have conflicting labels:
+
+- `glass/glass115.jpg` and `metal/metal91.jpg`.
+- `glass/glass176.jpg` and `plastic/plastic152.jpg`.
+- `glass/glass389.jpg` and `plastic/plastic332.jpg`.
+
+No files are removed or relabeled. Splitting uses seed **42**, targets **70/15/15**,
+and stratifies unique decoded-pixel groups. A mixed-label group's alphabetical
+first label is its split stratum only; every member retains its original label.
+Whole groups remain within one split, preventing exact-duplicate leakage. Ratios
+are approximate because groups have different sizes. Every split contains all six
+classes, and mapping always follows alphabetical class order.
+
+### Exploration notebook
+
+`notebooks/01_dataset_exploration.ipynb` recomputes overview, class distribution,
+seeded samples, dimensions/channels, imbalance, corruption, and duplicates.
+Register a kernel inside `.venv` to ensure notebook execution uses this environment:
+
+```powershell
+.\.venv\Scripts\python.exe -m ipykernel install --prefix .venv --name ecosort-ai --display-name "EcoSort AI (.venv)"
+.\.venv\Scripts\python.exe -m nbconvert --to notebook --execute notebooks/01_dataset_exploration.ipynb --output 01_dataset_exploration.executed.ipynb --output-dir data/processed --ExecutePreprocessor.timeout=180 --ExecutePreprocessor.kernel_name=ecosort-ai
+```
+
+The source notebook has no generated outputs. The executed copy stays ignored in
+`data/processed/`. Figures are generated at `reports/figures/class_distribution.png`
+and `reports/figures/sample_images.png`, also ignored.
+
+### Reusable image pipelines and limitations
+
+Use `from src.data.pipeline import build_dataset`, then
+`build_dataset("train")`, `build_dataset("validation")`, or `build_dataset("test")`.
+Each yields float32 RGB images of shape `(batch, 224, 224, 3)` and int32 class labels;
+batch size defaults to **32**, retaining the final partial batch. Pixel values stay
+in **[0,255]**; future models must provide their own normalization. Decode/resize,
+batching and prefetching are shared. Training alone uses seeded shuffling,
+horizontal flipping, rotation up to 18 degrees, and zoom within 10 percent.
+Validation and test preserve manifest order and apply no augmentation.
+
+Exact matching cannot identify near duplicates or shared objects/capture sessions.
+The retained label conflicts can affect later training/evaluation. Class imbalance,
+small dataset size, isolated objects and mostly plain backgrounds limit expected
+generalization to cluttered scenes and different cameras/lighting. Resizing to a
+square distorts aspect ratio. No test-set model scores have been computed; future
+model selection must use training/validation only. Dataset tests run offline with
+synthetic fixtures; an additional local-data integration check runs when prepared
+TrashNet manifests are present.
+
 ## Current development status
 
-Issue #1 initializes the project structure, Python environment, dependency pins,
-and environment tests. No dataset has been downloaded, no classification models
-have been implemented or trained, no experimental metrics are available, and the
-Streamlit application has not been implemented. Classification quality and
-real-world generalization have not been assessed.
+Issue #1 established the Python environment and project structure. Issue #3 adds
+acquisition, exploration, audited manifests, and reusable preprocessing pipelines.
+The dataset has been acquired and audited locally. No classification models have
+been implemented or trained, no experimental metrics are available, and the
+Streamlit application has not been implemented.
