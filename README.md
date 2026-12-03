@@ -232,7 +232,7 @@ ReduceLROnPlateau (patience 2, factor 0.5) and ModelCheckpoint (best full model)
 Training records accuracy and loss for both training and validation. Weighted
 training loss and unweighted validation loss need not be directly comparable.
 
-Full training command (provided for later use; **not executed for Issue #5**):
+Full training command:
 
 ```powershell
 .\.venv\Scripts\python.exe -m src.training.train_cnn --epochs 25 --batch-size 32 --learning-rate 0.001 --output-dir models/custom_cnn
@@ -259,17 +259,34 @@ or figures directories. Run the complete tests with:
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 
-Only minimal synthetic fitting is used to verify the implementation. No TrashNet
-training or validation scores are available. CPU training duration is unmeasured;
-fixed seeds do not guarantee identical results across TensorFlow/hardware versions.
-Precision, recall, F1-score, confusion matrices and held-out test evaluation belong
-to the later evaluation stage. MobileNetV2 is not implemented yet.
+### Experimental results
+
+The Custom CNN was trained locally using the prepared TrashNet dataset.
+
+| Metric | Result |
+|---|---:|
+| Training samples | 1767 |
+| Validation samples | 381 |
+| Model parameters | 115686 |
+| Completed epochs | 23 |
+| Best epoch | 18 |
+| Best epoch validation accuracy | 68.77% |
+| Best validation loss | 0.8372 |
+| Training duration | 1036.23 seconds |
+
+Early stopping restored the best model from epoch 18.
+The test split has not been evaluated.
+
+Fixed seeds do not guarantee identical results across TensorFlow or hardware
+versions. Precision, recall, F1-score, confusion matrices and held-out test
+evaluation belong to the later evaluation stage.
+
 
 ## Current development status
 
-Issue #1 established the Python environment and project structure. Issue #3 adds
-acquisition, exploration, audited manifests, and reusable preprocessing pipelines.
-The dataset has been acquired and audited locally. Issue #5 adds the baseline CNN
-and training entry point, verified with synthetic data only. No full training has
-been run, no experimental metrics are available, and the Streamlit application
-has not been implemented.
+- Issue #1: Project initialization completed.
+- Issue #3: Dataset acquisition and preprocessing completed.
+- Issue #5: Custom CNN implementation and training completed.
+- MobileNetV2 training remains pending.
+- Final model evaluation remains pending.
+- Web application development remains pending.
