@@ -235,6 +235,9 @@ __marimo__/
 /reports/figures/**
 !/reports/figures/**/
 !/reports/figures/**/.gitkeep
+/reports/evaluation/**
+!/reports/evaluation/**/
+!/reports/evaluation/**/.gitkeep
 
 # TensorFlow / Keras outputs
 *.keras
