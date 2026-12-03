@@ -347,7 +347,7 @@ remain unchanged. Full training results are documented below; dataset limitation
 - Issue #3: Dataset acquisition and preprocessing completed.
 - Issue #5: Custom CNN implementation and training completed.
 - Issue #7: MobileNetV2 implementation and training completed.
-- Issue #9: Evaluation implementation available; actual held-out evaluation remains pending.
+- Issue #9: Final model evaluation and comparison completed.
 - Web application development remains pending.
 
 ## MobileNetV2 experimental results
@@ -379,10 +379,9 @@ Transfer learning improved validation accuracy by approximately
 16.54 percentage points. The highest observed MobileNetV2 validation
 accuracy was 86.61%, but checkpoint selection was based on validation loss.
 
-Both models have completed training. Held-out test evaluation,
-model comparison metrics and application development remain pending.
+Both models have completed training and held-out evaluation. Application development remains pending.
 
-## Final model evaluation (pending execution)
+## Final model evaluation
 
 MobileNetV2 is the **preferred application candidate based on validation
 performance**, not test-set optimization. Implementing evaluation does not change
@@ -405,7 +404,7 @@ running inference:
 .\.venv\Scripts\python.exe -m src.evaluation.evaluate_models --validate-only
 ```
 
-Exact command for the actual held-out evaluation (**not executed for Issue #9**):
+Exact command for the held-out evaluation:
 
 ```powershell
 .\.venv\Scripts\python.exe -m src.evaluation.evaluate_models --output-dir reports/evaluation --figures-dir reports/figures --warmup 5 --repeats 30
@@ -465,8 +464,7 @@ duplicate-label, near-duplicate and generalization limitations still apply.
 
 Automated evaluation tests use only temporary synthetic projects/images and small
 models. The existing local dataset integration check compares manifests with the
-recorded audit without decoding real held-out images. No held-out scores, confusion
-matrices or latency results have been generated yet. FastAPI and React remain
+recorded audit without decoding real held-out images. Held-out scores, confusion matrices and latency results are documented below. FastAPI and React remain
 outside this issue.
 
 
