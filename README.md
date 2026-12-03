@@ -309,7 +309,7 @@ BatchNormalization stays frozen, and the backbone is explicitly called with
 from both stages determine the overall best model; ties favor Stage 1. Fine-tuning
 is not assumed to improve validation performance.
 
-Full training is **pending**. Exact PowerShell command (not executed for Issue #7):
+Full training command:
 
 ```powershell
 .\.venv\Scripts\python.exe -m src.training.train_mobilenet --stage1-epochs 10 --stage2-epochs 10 --stage1-learning-rate 0.001 --stage2-learning-rate 0.00001 --batch-size 32 --fine-tune-layers 30 --output-dir models/mobilenet_v2
@@ -339,15 +339,14 @@ Artifacts remain ignored. Existing run artifacts cannot be overwritten; choose a
 new `--output-dir` for another run. A custom output directory gets its own
 `figures/` subdirectory. Synthetic runs require `weights=None` and temporary output
 paths separate from default training directories. Custom CNN code and artifacts
-remain unchanged. Runtime, classification quality and whether fine-tuning helps
-remain unmeasured until full training; dataset limitations above still apply.
+remain unchanged. Full training results are documented below; dataset limitations still apply.
 
 ## Current development status
 
 - Issue #1: Project initialization completed.
 - Issue #3: Dataset acquisition and preprocessing completed.
 - Issue #5: Custom CNN implementation and training completed.
-- Issue #7: MobileNetV2 implementation and offline synthetic checks; full training remains pending.
+- Issue #7: MobileNetV2 implementation and training completed.
 - Final model evaluation remains pending.
 - Web application development remains pending.
 
