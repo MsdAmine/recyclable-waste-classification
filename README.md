@@ -1,14 +1,14 @@
 # EcoSort AI — Recyclable Waste Classification
 
 EcoSort AI is an academic Deep Learning project exploring automatic classification
-of recyclable waste images using the TrashNet dataset. The planned comparison is
-between a Custom CNN and transfer learning with MobileNetV2. A local FastAPI
-backend serves image classification; a React interface is planned separately.
+of recyclable waste images using the TrashNet dataset. It compares a Custom CNN
+with MobileNetV2 transfer learning. A local FastAPI backend and React interface
+provide image classification, transparent model insights and project context.
 
 ## Academic context
 
 Subject 27: **Détection et classification automatique des déchets recyclables**.
-The initial application will classify images; object detection and localization
+The application classifies images; object detection and localization
 are not implemented.
 
 ## Objectives
@@ -19,15 +19,16 @@ are not implemented.
   training curves.
 - Provide an image classification interface and document model limitations.
 
-Future experiments will use fixed random seeds, apply augmentation only to training
-data, and keep preprocessing consistent between training and inference. Test data
-will remain separate from training and model selection.
+Experiments use fixed random seeds, apply augmentation only to training data, and
+keep preprocessing consistent between training and inference. Test data stays
+separate from training and model selection.
 
-## Planned technologies
+## Technologies
 
 Python 3.11.9, TensorFlow with its integrated `tf.keras` API, NumPy, Pandas,
 Matplotlib, Seaborn, Scikit-learn, Pillow, JupyterLab, Pytest, FastAPI, Uvicorn,
-Pydantic, python-multipart, and HTTPX.
+Pydantic, python-multipart, and HTTPX. The frontend uses React, TypeScript, Vite,
+Tailwind CSS, React Router, Lucide React, Recharts, Motion and Vitest.
 Exact direct dependency versions are pinned in `requirements.txt`.
 TensorFlow is configured for native Windows CPU use; no GPU is required.
 
@@ -41,11 +42,12 @@ notebooks/         # Dataset exploration notebook
 src/
   __init__.py
   data/            # Acquisition, validation, splitting, and tf.data pipelines
-  models/          # Future model architecture code
-  training/        # Future training code
-  evaluation/      # Future metrics and visualization code
+  models/          # Custom CNN and MobileNetV2 architectures
+  training/        # Training entry points and artifact utilities
+  evaluation/      # Evaluation, comparison and visualization
   inference/       # Framework-independent upload preprocessing and prediction
 backend/           # FastAPI configuration, schemas, routes and model service
+frontend/          # React classifier, insights and project pages
 models/            # Generated model artifacts (ignored)
 tests/             # Environment and dataset tests
 reports/
@@ -55,7 +57,7 @@ requirements.txt   # Pinned direct dependencies
 ```
 
 Python packages contain `__init__.py`; other empty directories contain `.gitkeep`.
-The root `models/` directory stores artifacts, while `src/models/` will contain
+The root `models/` directory stores artifacts, while `src/models/` contains
 Python source code. Virtual environments, datasets, model outputs, and generated
 figures must stay out of Git. Directory placeholders remain eligible for tracking.
 
@@ -198,7 +200,7 @@ Use `from src.data.pipeline import build_dataset`, then
 `build_dataset("train")`, `build_dataset("validation")`, or `build_dataset("test")`.
 Each yields float32 RGB images of shape `(batch, 224, 224, 3)` and int32 class labels;
 batch size defaults to **32**, retaining the final partial batch. Pixel values stay
-in **[0,255]**; future models must provide their own normalization. Decode/resize,
+in **[0,255]**; saved models provide their own normalization. Decode/resize,
 batching and prefetching are shared. Training alone uses seeded shuffling,
 horizontal flipping, rotation up to 18 degrees, and zoom within 10 percent.
 Validation and test preserve manifest order and apply no augmentation.
@@ -207,8 +209,8 @@ Exact matching cannot identify near duplicates or shared objects/capture session
 The retained label conflicts can affect later training/evaluation. Class imbalance,
 small dataset size, isolated objects and mostly plain backgrounds limit expected
 generalization to cluttered scenes and different cameras/lighting. Resizing to a
-square distorts aspect ratio. No test-set model scores have been computed; future
-model selection must use training/validation only. Dataset tests run offline with
+square distorts aspect ratio. Held-out scores are reported below; model selection
+uses training/validation only. Dataset tests run offline with
 synthetic fixtures; an additional local-data integration check runs when prepared
 TrashNet manifests are present.
 
@@ -349,7 +351,9 @@ remain unchanged. Full training results are documented below; dataset limitation
 - Issue #5: Custom CNN implementation and training completed.
 - Issue #7: MobileNetV2 implementation and training completed.
 - Issue #9: Final model evaluation and comparison completed.
-- Web application development remains pending.
+- Issue #11: Local FastAPI inference service completed.
+- Issue #13: React classifier, insights dashboard and project pages implemented.
+- Public deployment remains outside the current scope.
 
 ## MobileNetV2 experimental results
 
@@ -380,7 +384,8 @@ Transfer learning improved validation accuracy by approximately
 16.54 percentage points. The highest observed MobileNetV2 validation
 accuracy was 86.61%, but checkpoint selection was based on validation loss.
 
-Both models have completed training and held-out evaluation. Application development remains pending.
+Both models have completed training and held-out evaluation. The local application
+includes FastAPI and React; public deployment has not been performed.
 
 ## Final model evaluation
 
@@ -465,8 +470,9 @@ duplicate-label, near-duplicate and generalization limitations still apply.
 
 Automated evaluation tests use only temporary synthetic projects/images and small
 models. The existing local dataset integration check compares manifests with the
-recorded audit without decoding real held-out images. Held-out scores, confusion matrices and latency results are documented below. FastAPI and React remain
-outside this issue.
+recorded audit without decoding real held-out images. Held-out scores, confusion
+matrices and latency results are documented below. FastAPI and React are documented
+in the application sections.
 
 
 ## Final held-out test evaluation
@@ -499,7 +505,7 @@ CPU latency was measured using batch size 1, five warm-up iterations
 and 30 repetitions, excluding model loading and image preprocessing.
 
 Both models have completed training and held-out evaluation.
-Web application development remains pending.
+The local FastAPI and React application is available; public deployment is not included.
 
 ## FastAPI backend
 
@@ -516,8 +522,9 @@ local worker from the repository root:
 ```
 
 Swagger is available at `http://127.0.0.1:8000/docs`; OpenAPI at `/openapi.json`.
-No React UI, authentication, database, microservices or public deployment is
-included. CORS allows only `http://localhost:5173` and `http://127.0.0.1:5173`.
+A React UI is available in `frontend/`. Authentication, databases, microservices
+and public deployment are not included. CORS allows only `http://localhost:5173`
+and `http://127.0.0.1:5173`.
 
 Architecture:
 
@@ -536,6 +543,7 @@ Architecture:
 | `GET /api/metrics` | Available actual metrics and any unavailable models; 503 if none are available |
 | `GET /api/metrics/{model_id}` | Actual stored metrics for one model; 404 for unknown IDs, 503 when unavailable |
 | `GET /api/classes` | Alphabetical mapping, sorting guidance and local-rules disclaimer |
+| `GET /api/experiments` | Validated training histories, model footprints, stage metadata and benchmark conditions |
 
 Supported models are `mobilenet_v2` and `custom_cnn`. No automatic fallback occurs
 when the default model is unavailable. Predictions return `model_id`,
@@ -602,4 +610,98 @@ lightweight synthetic models and temporary metric artifacts; preprocessing tests
 compare generated images against the existing pipeline. No real held-out images
 are used. This is a local development service; multi-worker memory use, production
 load behavior and public hosting are not validated.
+
+## React frontend
+
+The `frontend/` application uses React 19, TypeScript 5.9, Vite 8 and Tailwind CSS 4,
+with React Router, Lucide icons, Recharts, Motion and self-hosted Inter. Vitest and
+Testing Library cover interactions with mocked API responses only in tests. The
+checked-in `package-lock.json` pins the dependency graph. Node **24.14.1** and npm
+**11.11.0** were used for development; use Node 24 for the commands below.
+
+Install and run in a separate PowerShell terminal from the repository root:
+
+```powershell
+cd frontend
+npm ci
+Copy-Item .env.example .env.local  # optional: edit the API base URL
+npm run dev
+```
+
+Start the backend in the first terminal, from the repository root:
+
+```powershell
+.\.venv\Scripts\python.exe -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
+```
+
+Open **http://127.0.0.1:5173**. `VITE_API_BASE_URL` defaults to
+`http://127.0.0.1:8000`; set it in `frontend/.env.local` before starting Vite to use
+another local backend. Do not put secrets in Vite environment variables: these
+values are part of the browser bundle. Local environment files, `node_modules/`
+and `dist/` are ignored; `.env.example` and `package-lock.json` remain tracked.
+
+Routes:
+
+- `/`: explicit image classification with JPEG/PNG upload, drag/drop, 5 MiB client
+  validation, camera capture, replace/remove actions, real model availability and
+  a default MobileNetV2 selection. Missing MobileNetV2 never silently selects CNN.
+  Results include all six probabilities, confidence, inference duration, sorting
+  guidance and a local-rules disclaimer. An explicit comparison action can run the
+  same image through the other available model.
+- `/insights`: actual test metrics, per-class tables/F1 charts, raw or row-normalized
+  confusion matrices with actual rows/predicted columns, CPU latency, model sizes,
+  parameter counts, training durations and real accuracy/loss histories. The
+  MobileNetV2 fine-tuning transition uses the artifact's actual epoch boundary.
+  Accessible tables accompany plots. No production mock metrics are supplied.
+- `/about`: academic context, audited TrashNet distribution and split counts,
+  architecture/methodology summaries, limitations and the public GitHub link.
+
+`src/api.ts` is the typed client for health, models, classes, predictions, metrics
+and experiments. Multipart predictions use `image` and `model_id` with no manually
+set Content-Type. Network failures and HTTP 400/413/415/422/429/503 receive explicit
+user messages. Request cancellation plus generation checks discard stale responses
+when an image/model changes or a page unmounts; an immediate in-flight guard blocks
+duplicate submissions. Object URLs and camera streams are cleaned up. Camera use
+requires permission and a secure context (localhost is supported); denied or absent
+cameras leave the file picker available.
+
+The UI has responsive navigation, persistent light/dark themes, keyboard focus
+states and reduced-motion support. Charts disable animation; page transitions
+respect the system preference. Confidence is maximum Softmax probability rather
+than guaranteed correctness. The frontend does not retrain models or alter artifacts.
+
+### Read-only experiments API
+
+`GET /api/experiments` extends the backend without changing the existing endpoints.
+At startup, it binds each training summary, history CSV and selected checkpoint to
+the SHA-256 hashes in `evaluation_summary.json`. It also checks class mapping,
+training manifest provenance, epoch/stage order, finite history values, best-epoch
+agreement and model metadata consistency. Public fields include model ID,
+parameters, checkpoint bytes, training duration/sample counts, selected stage,
+best epoch, validation metrics, stage trainable counts where recorded, and
+accuracy/loss/learning-rate history with cumulative and stage-local epochs.
+Benchmark settings are exposed through a fixed public field list.
+
+The response contains `status`, `models`, `unavailable_models`, safe `errors` and
+`benchmark`. It returns 200 with `ok` or `degraded` when at least one experiment is
+valid, and 503 with `unavailable` when none are available. Missing or inconsistent
+histories produce explicit unavailable states in Insights; values are never
+estimated. Internal paths, arbitrary file access and uploaded images are not
+exposed. Restart the backend after updating local artifacts.
+
+Frontend verification (inside `frontend/`):
+
+```powershell
+npm run lint
+npm run typecheck
+npm run test
+npm run build
+npm run preview
+```
+
+The preview command serves the production build locally on port 5173. Vite handles
+the three routes in development/preview; a future static host would need a history
+fallback to `index.html`. Local browser checks do not replace full assistive
+technology, device-camera or production load testing. No public deployment is
+configured.
 

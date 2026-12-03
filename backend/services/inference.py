@@ -9,6 +9,7 @@ import tensorflow as tf
 
 from backend.config import MODEL_IDS
 from backend.schemas import EvaluationMetrics
+from backend.services.experiments import load_experiments
 from src.data.download import sha256_file
 from src.data.prepare import CLASS_MAPPING
 from src.inference.predict import predict_image
@@ -29,6 +30,7 @@ class InferenceService:
         self.loader = model_loader or tf.keras.models.load_model
         self.models, self.model_errors, self.metrics, self.metric_errors = {}, {}, {}, {}
         self.mapping_ready = False
+        self.experiments, self.experiment_errors, self.benchmark = {}, {}, {}
         self.slots = BoundedSemaphore(settings.inference_concurrency)
 
     def load(self):
@@ -75,6 +77,7 @@ class InferenceService:
                     self.metric_errors[name] = "Evaluation artifact unavailable or invalid."
         except Exception:
             self.metric_errors = {name: "Evaluation summary unavailable or invalid." for name in MODEL_IDS}
+        self.experiments, self.experiment_errors, self.benchmark = load_experiments(self.settings)
 
     def health(self):
         inference_ready = len(self.models) == 2 and self.mapping_ready
@@ -104,3 +107,4 @@ class InferenceService:
     def close(self):
         self.models.clear()
         self.metrics.clear()
+        self.experiments.clear()

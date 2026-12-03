@@ -258,3 +258,10 @@ logs/
 *~
 tmp/
 temp/
+
+# Frontend dependencies, build output and local configuration
+/frontend/node_modules/
+/frontend/dist/
+/frontend/coverage/
+/frontend/.env*
+!/frontend/.env.example
