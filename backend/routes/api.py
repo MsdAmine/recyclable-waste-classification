@@ -57,6 +57,17 @@ def metrics(service=Depends(get_service)):
             "unavailable_models": [name for name in MODEL_IDS if name not in service.metrics]}
 
 
+@router.get("/experiments")
+def experiments(service=Depends(get_service)):
+    result = {"status": "ok" if len(service.experiments) == 2 else "degraded",
+              "models": service.experiments, "unavailable_models": list(service.experiment_errors),
+              "errors": service.experiment_errors, "benchmark": service.benchmark}
+    if not service.experiments:
+        result["status"] = "unavailable"
+        return JSONResponse(result, status_code=503)
+    return result
+
+
 @router.get("/metrics/{model_id}")
 def model_metrics(model_id: str, service=Depends(get_service)):
     if model_id not in MODEL_IDS:
