@@ -282,11 +282,104 @@ versions. Precision, recall, F1-score, confusion matrices and held-out test
 evaluation belong to the later evaluation stage.
 
 
+## MobileNetV2 transfer learning
+
+`src.models.mobilenet_v2.build_mobilenet_v2(weights="imagenet")` accepts 224×224×3
+RGB values in [0,255]. Internal Rescaling (1/127.5, offset -1) converts inputs to
+[-1,1] and stays inside the serialized model. The MobileNetV2 backbone uses
+ImageNet weights, `include_top=False` and `alpha=1.0`. Its head is global average
+pooling, Dense(128, ReLU), Dropout(0.3) and Dense(6, Softmax). Offline tests use
+`weights=None`; those random-weight results are not transfer-learning results.
+
+The trainer reuses the same train/validation manifests, alphabetical class
+mapping, training-only balanced class weights, seed 42 and batch size 32 as the
+Custom CNN. No test split is evaluated. Both stages use SparseCategoricalCrossentropy
+and record training/validation loss and accuracy:
+
+1. **Feature extraction:** freeze the whole backbone; train for up to 10 epochs
+   using Adam with learning rate 0.001.
+2. **Fine-tuning:** reload the best Stage 1 checkpoint, then unfreeze only the
+   last 30 backbone layers except BatchNormalization. Recompile using a fresh
+   Adam optimizer with learning rate 0.00001; train for up to 10 epochs.
+
+BatchNormalization stays frozen, and the backbone is explicitly called with
+`training=False` in both stages. Each stage gets independent callbacks monitoring
+`val_loss`: EarlyStopping (patience 3, restore best weights), ReduceLROnPlateau
+(patience 2, factor 0.5), and a best-model checkpoint. The minimum validation losses
+from both stages determine the overall best model; ties favor Stage 1. Fine-tuning
+is not assumed to improve validation performance.
+
+Full training is **pending**. Exact PowerShell command (not executed for Issue #7):
+
+```powershell
+.\.venv\Scripts\python.exe -m src.training.train_mobilenet --stage1-epochs 10 --stage2-epochs 10 --stage1-learning-rate 0.001 --stage2-learning-rate 0.00001 --batch-size 32 --fine-tune-layers 30 --output-dir models/mobilenet_v2
+```
+
+This command may download the standard Keras ImageNet weights on first use.
+Synthetic tests never request these weights. To run the offline test suite:
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -q
+```
+
+Artifacts generated only when training is run:
+
+- `models/mobilenet_v2/stage1_best.keras`, `stage2_best.keras`: independent best
+  stage checkpoints; `best_model.keras` is an exact copy of the selected winner.
+- `models/mobilenet_v2/history.csv`: actual history, with stage, stage-local epoch,
+  and cumulative epoch identifiers.
+- `models/mobilenet_v2/training_summary.json`: actual metrics, winning stage and
+  stage-local best epoch, stage durations, parameter/trainable-parameter counts,
+  learning rates, hyperparameters, ImageNet weight source, class mapping/weights,
+  software versions, and train/validation manifest plus mapping SHA-256 checksums.
+- `reports/figures/mobilenet_v2_accuracy.png` and `mobilenet_v2_loss.png`: actual
+  history curves with the stage transition marked.
+
+Artifacts remain ignored. Existing run artifacts cannot be overwritten; choose a
+new `--output-dir` for another run. A custom output directory gets its own
+`figures/` subdirectory. Synthetic runs require `weights=None` and temporary output
+paths separate from default training directories. Custom CNN code and artifacts
+remain unchanged. Runtime, classification quality and whether fine-tuning helps
+remain unmeasured until full training; dataset limitations above still apply.
+
 ## Current development status
 
 - Issue #1: Project initialization completed.
 - Issue #3: Dataset acquisition and preprocessing completed.
 - Issue #5: Custom CNN implementation and training completed.
-- MobileNetV2 training remains pending.
+- Issue #7: MobileNetV2 implementation and offline synthetic checks; full training remains pending.
 - Final model evaluation remains pending.
 - Web application development remains pending.
+
+## MobileNetV2 experimental results
+
+MobileNetV2 was trained locally using pretrained ImageNet weights
+and the same dataset splits as the Custom CNN.
+
+| Metric | Feature extraction | Fine-tuning |
+|---|---:|---:|
+| Completed epochs | 10 | 9 |
+| Best epoch | 9 | 6 |
+| Validation accuracy at best loss | 84.51% | 85.30% |
+| Minimum validation loss | 0.4311 | 0.4076 |
+| Trainable parameters | 164742 | 1675462 |
+| Training duration (seconds) | 377.21 | 352.52 |
+
+The fine-tuned checkpoint was selected using minimum validation loss.
+
+### Comparison with baseline
+
+| Metric | Custom CNN | MobileNetV2 |
+|---|---:|---:|
+| Validation accuracy | 68.77% | 85.30% |
+| Validation loss | 0.8372 | 0.4076 |
+| Total parameters | 115686 | 2422726 |
+| Training duration (seconds) | 1036.23 | 730.52 |
+
+Transfer learning improved validation accuracy by approximately
+16.54 percentage points. The highest observed MobileNetV2 validation
+accuracy was 86.61%, but checkpoint selection was based on validation loss.
+
+Both models have completed training. Held-out test evaluation,
+model comparison metrics and application development remain pending.
+
