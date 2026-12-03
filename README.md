@@ -2,8 +2,8 @@
 
 EcoSort AI is an academic Deep Learning project exploring automatic classification
 of recyclable waste images using the TrashNet dataset. The planned comparison is
-between a Custom CNN and transfer learning with MobileNetV2, with a future Streamlit
-interface for image classification.
+between a Custom CNN and transfer learning with MobileNetV2. A local FastAPI
+backend serves image classification; a React interface is planned separately.
 
 ## Academic context
 
@@ -26,7 +26,8 @@ will remain separate from training and model selection.
 ## Planned technologies
 
 Python 3.11.9, TensorFlow with its integrated `tf.keras` API, NumPy, Pandas,
-Matplotlib, Seaborn, Scikit-learn, Pillow, Streamlit, JupyterLab, and Pytest.
+Matplotlib, Seaborn, Scikit-learn, Pillow, JupyterLab, Pytest, FastAPI, Uvicorn,
+Pydantic, python-multipart, and HTTPX.
 Exact direct dependency versions are pinned in `requirements.txt`.
 TensorFlow is configured for native Windows CPU use; no GPU is required.
 
@@ -43,8 +44,8 @@ src/
   models/          # Future model architecture code
   training/        # Future training code
   evaluation/      # Future metrics and visualization code
-  inference/       # Future prediction code
-app/               # Future Streamlit application
+  inference/       # Framework-independent upload preprocessing and prediction
+backend/           # FastAPI configuration, schemas, routes and model service
 models/            # Generated model artifacts (ignored)
 tests/             # Environment and dataset tests
 reports/
@@ -94,10 +95,10 @@ The pins cover direct dependencies, not a complete transitive lockfile.
 .\.venv\Scripts\python.exe -m pytest -q
 .\.venv\Scripts\python.exe -c "import tensorflow as tf; print('TensorFlow:', tf.__version__); print('CPUs:', tf.config.list_physical_devices('CPU')); print('GPUs:', tf.config.list_physical_devices('GPU'))"
 .\.venv\Scripts\python.exe -m jupyterlab --version
-.\.venv\Scripts\python.exe -m streamlit --version
+.\.venv\Scripts\python.exe -m uvicorn --version
 ```
 
-The smoke tests import all ten required libraries, verify an exact CPU tensor
+The smoke tests import all required libraries, verify an exact CPU tensor
 operation, instantiate a tiny `tf.keras` CNN and run a synthetic forward pass, and
 enumerate devices. They use seed `42` for model initialization and require no
 dataset, training, saved models, or running application. At least one CPU must be
@@ -499,4 +500,106 @@ and 30 repetitions, excluding model loading and image preprocessing.
 
 Both models have completed training and held-out evaluation.
 Web application development remains pending.
+
+## FastAPI backend
+
+The local API replaces the unused Streamlit scaffold. Backend-only dependencies
+are pinned to FastAPI 0.165.1, Uvicorn 0.55.0, Pydantic 2.14.4,
+python-multipart 0.0.34, and HTTPX 0.29.0 (API tests). Existing ML dependency pins
+are unchanged. Install requirements in the existing environment, then start one
+local worker from the repository root:
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m pip check
+.\.venv\Scripts\python.exe -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
+```
+
+Swagger is available at `http://127.0.0.1:8000/docs`; OpenAPI at `/openapi.json`.
+No React UI, authentication, database, microservices or public deployment is
+included. CORS allows only `http://localhost:5173` and `http://127.0.0.1:5173`.
+
+Architecture:
+
+- `backend/main.py`: application factory and lifespan. Each checkpoint is loaded
+  once per worker with `tf.keras.models.load_model(..., compile=False)`.
+- `backend/config.py`, `schemas.py`, `routes/`, `services/`: configuration,
+  validated response/metric schemas, REST endpoints and cached model/artifact state.
+- `src/inference/predict.py`: framework-independent image validation, preprocessing,
+  prediction validation and sorting guidance.
+
+| Endpoint | Behavior |
+|---|---|
+| `GET /api/health` | Readiness and per-model availability; 200 when fully ready, 503 when degraded |
+| `GET /api/models` | Supported identifiers, default and checkpoint/metric availability |
+| `POST /api/predict` | Multipart `image` file and optional `model_id`; defaults to `mobilenet_v2` |
+| `GET /api/metrics` | Available actual metrics and any unavailable models; 503 if none are available |
+| `GET /api/metrics/{model_id}` | Actual stored metrics for one model; 404 for unknown IDs, 503 when unavailable |
+| `GET /api/classes` | Alphabetical mapping, sorting guidance and local-rules disclaimer |
+
+Supported models are `mobilenet_v2` and `custom_cnn`. No automatic fallback occurs
+when the default model is unavailable. Predictions return `model_id`,
+`predicted_class`, `class_index`, `confidence`, all six named `probabilities`,
+`sorting_recommendation`, `disclaimer` and `inference_duration_ms`. The duration
+covers the eager model call and output materialization, excluding decoding and
+resizing; confidence is maximum Softmax probability, not calibrated certainty.
+
+Example requests (use a local JPEG or PNG, not a dataset test image):
+
+```powershell
+curl.exe http://127.0.0.1:8000/api/health
+curl.exe http://127.0.0.1:8000/api/models
+curl.exe http://127.0.0.1:8000/api/classes
+curl.exe http://127.0.0.1:8000/api/metrics/mobilenet_v2
+curl.exe -X POST http://127.0.0.1:8000/api/predict -F "image=@C:\path\sample.png"
+curl.exe -X POST http://127.0.0.1:8000/api/predict -F "image=@C:\path\sample.png" -F "model_id=custom_cnn"
+```
+
+Images must be valid JPEG or PNG bytes; filename and MIME alone are not trusted.
+The file limit is **5 MiB** and decoded dimensions are limited to **20 million
+pixels**. Multipart requests allow one file, one optional model field and up to
+64 KiB of overhead. Bounded in-memory multipart buffers never roll onto disk;
+uploaded images are not persisted. Empty/malformed images return 400, unsupported
+formats 415, oversized data 413, missing fields 422 and unsupported model IDs 400.
+
+Preprocessing verifies the real format with Pillow, then uses the same TensorFlow
+`decode_image(channels=3)` and default bilinear `image.resize` behavior as the
+deterministic evaluation pipeline. This includes grayscale/RGBA RGB conversion,
+224×224 float32 pixels in [0,255] and a batch dimension. No EXIF rotation or second
+normalization is applied. Models run with `training=False`.
+
+Blocking preprocessing and inference run in a worker thread. A non-blocking
+semaphore bounds active inference to one request per process by default; busy
+capacity returns 429 with `Retry-After: 1`. Sorting guidance is deliberately simple:
+**local recycling rules vary, and predictions do not guarantee recyclability**.
+
+Required local artifacts:
+
+- `models/{custom_cnn,mobilenet_v2}/best_model.keras`.
+- `data/processed/class_mapping.json`, matching the six alphabetical classes.
+- `reports/evaluation/evaluation_summary.json` and both `*_metrics.json` files for
+  metrics and full readiness. No metrics are invented when artifacts are missing.
+
+The service validates model shapes/internal normalization and metric schemas,
+class mapping, sample counts, checkpoint hashes and evaluation provenance. Metrics
+endpoints expose only explicit public metric fields, without internal paths.
+Missing/corrupt checkpoints or artifacts degrade readiness; an available model
+can still predict when metrics are missing. Artifact state is loaded at startup;
+restart the process after replacing artifacts. API errors do not expose paths or
+stack traces.
+
+Optional environment configuration (set before starting Uvicorn):
+
+| Variable | Default |
+|---|---|
+| `ECOSORT_MODEL_DIR` | Repository `models/`, containing each model's subdirectory |
+| `ECOSORT_EVALUATION_DIR` | Repository `reports/evaluation/` |
+| `ECOSORT_CLASS_MAPPING` | Repository `data/processed/class_mapping.json` |
+| `ECOSORT_INFERENCE_CONCURRENCY` | `1` (positive integer, per process) |
+
+Run all tests using `.\.venv\Scripts\python.exe -m pytest -q`. API tests inject
+lightweight synthetic models and temporary metric artifacts; preprocessing tests
+compare generated images against the existing pipeline. No real held-out images
+are used. This is a local development service; multi-worker memory use, production
+load behavior and public hosting are not validated.
 
