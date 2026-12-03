@@ -177,12 +177,14 @@ def test_inconsistent_class_mapping_is_rejected(prepared_small_dataset):
         build_dataset("train", processed, root)
 
 
-def test_local_trashnet_manifests_match_validated_images():
+def test_local_trashnet_manifests_match_recorded_audit():
     raw = PROJECT_ROOT / "data/raw/dataset-resized"
     processed = PROJECT_ROOT / "data/processed"
-    if not raw.exists() or not (processed / "test.csv").exists():
+    if not raw.exists() or not (processed / "test.csv").exists() or not (processed / "validation_report.json").exists():
         pytest.skip("Run download and prepare to enable the local TrashNet integration check")
-    report = inspect_dataset(raw)
+    # Keep the complete automated suite away from real held-out image bytes.
+    # Fresh byte validation belongs to the explicitly executed evaluator.
+    report = json.loads((processed / "validation_report.json").read_text(encoding="utf-8"))
     assert report["class_counts"] == EXPECTED_COUNTS
     assert report["total_images"] == report["valid_images"] == 2527
     assert not report["discrepancies"]

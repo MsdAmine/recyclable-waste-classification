@@ -347,7 +347,7 @@ remain unchanged. Full training results are documented below; dataset limitation
 - Issue #3: Dataset acquisition and preprocessing completed.
 - Issue #5: Custom CNN implementation and training completed.
 - Issue #7: MobileNetV2 implementation and training completed.
-- Final model evaluation remains pending.
+- Issue #9: Final model evaluation and comparison completed.
 - Web application development remains pending.
 
 ## MobileNetV2 experimental results
@@ -379,6 +379,124 @@ Transfer learning improved validation accuracy by approximately
 16.54 percentage points. The highest observed MobileNetV2 validation
 accuracy was 86.61%, but checkpoint selection was based on validation loss.
 
-Both models have completed training. Held-out test evaluation,
-model comparison metrics and application development remain pending.
+Both models have completed training and held-out evaluation. Application development remains pending.
+
+## Final model evaluation
+
+MobileNetV2 is the **preferred application candidate based on validation
+performance**, not test-set optimization. Implementing evaluation does not change
+that selection. Test results must be used for final reporting rather than tuning
+models, preprocessing, or application selection.
+
+The evaluator loads both existing `best_model.keras` checkpoints with
+`tf.keras.models.load_model(..., compile=False)`. Before inference it checks the
+alphabetical class mapping, training/validation manifest hashes, training sample
+and class counts, full-training provenance, history/summary agreement, and
+MobileNetV2 stage selection/checkpoint consistency. It requires 379 test manifest
+rows and checks path/label validity and cross-split path/byte/pixel-hash overlap.
+At evaluation time, test image bytes must also match the manifest hashes. Loaded
+model shapes, parameter counts and internal Rescaling layers are checked.
+
+Inspect metadata and provenance without loading models, opening test images, or
+running inference:
+
+```powershell
+.\.venv\Scripts\python.exe -m src.evaluation.evaluate_models --validate-only
+```
+
+Exact command for the held-out evaluation:
+
+```powershell
+.\.venv\Scripts\python.exe -m src.evaluation.evaluate_models --output-dir reports/evaluation --figures-dir reports/figures --warmup 5 --repeats 30
+```
+
+Both models receive the same deterministic test pipeline: batch size 32, no
+shuffling or augmentation, RGB values in [0,255], and **no additional
+normalization**. Each batch's labels and sample count are checked against manifest
+offsets; prediction CSV paths follow the same manifest order. Both model passes
+must supply the identical first decoded/resized image for benchmarking.
+
+Scikit-learn calculates accuracy, macro and weighted precision/recall/F1, and
+per-class precision/recall/F1/support with all six labels in alphabetical order and
+`zero_division=0`. Raw and row-normalized 6×6 confusion matrices preserve absent
+classes; rows with no support remain zero. Unweighted sparse categorical
+crossentropy is calculated from probabilities using Keras's numerical clipping.
+No class weighting is applied to evaluation.
+
+Generated evaluation artifacts (all ignored):
+
+- `reports/evaluation/{custom_cnn,mobilenet_v2}_metrics.json`: aggregate and
+  per-class metrics, confusion matrices, latency and checkpoint provenance.
+- `reports/evaluation/{custom_cnn,mobilenet_v2}_classification_report.csv`:
+  six per-class metric rows.
+- `reports/evaluation/{custom_cnn,mobilenet_v2}_predictions.csv`: image path,
+  actual/predicted labels and indices, confidence, correctness and all six named
+  class probabilities. Confidence means maximum Softmax probability, not a
+  calibrated probability of correctness.
+- `reports/evaluation/model_comparison.csv`: test metrics, parameter counts, saved
+  file sizes, recorded training duration/validation metrics, and inference latency.
+- `reports/evaluation/evaluation_summary.json`: model, history, training summary
+  and manifest SHA-256 checksums, versions, sample counts and benchmark conditions.
+- `reports/figures/{custom_cnn,mobilenet_v2}_confusion_matrix.png`,
+  `{custom_cnn,mobilenet_v2}_normalized_confusion_matrix.png` and
+  `{custom_cnn,mobilenet_v2}_misclassified.png`.
+- `reports/figures/model_comparison.png` and `per_class_f1_comparison.png`.
+
+Misclassification grids select one error per actual class, then fill remaining
+slots by sorted path, up to 12 examples. Images display true label, prediction and
+confidence; zero-error models receive an explicit empty-error figure.
+
+Latency uses CPU-only eager inference, batch size 1, the same predecoded/resized
+first test image, five warm-up calls and 30 timed calls per model. Timing includes
+the model call and output materialization to NumPy; it excludes model loading,
+image decoding/resizing and pipeline setup. Mean, median and p95 milliseconds are
+reported. Platform, processor, logical CPU count, TensorFlow thread settings and
+oneDNN environment setting are recorded. Models are measured sequentially in one
+process; CPU load, frequency and caching may affect results. This is a local
+inference benchmark, not application request latency.
+
+The evaluator refuses to overwrite any expected artifact. For a subsequent run,
+choose fresh **both** `--output-dir` and `--figures-dir` directories. Output paths
+cannot overlap model artifacts, data or source directories. Training artifacts and
+summaries are read-only. Checksums establish current consistency, not signed
+historical proof of checkpoint training or universal test non-access. Existing
+duplicate-label, near-duplicate and generalization limitations still apply.
+
+Automated evaluation tests use only temporary synthetic projects/images and small
+models. The existing local dataset integration check compares manifests with the
+recorded audit without decoding real held-out images. Held-out scores, confusion matrices and latency results are documented below. FastAPI and React remain
+outside this issue.
+
+
+## Final held-out test evaluation
+
+Both trained models were evaluated on the same 379 held-out
+TrashNet test images, without retraining or additional normalization.
+
+| Metric | Custom CNN | MobileNetV2 |
+|---|---:|---:|
+| Test accuracy | 70.18% | 84.70% |
+| Test loss | 0.7940 | 0.5371 |
+| Macro precision | 68.72% | 83.09% |
+| Macro recall | 69.74% | 81.39% |
+| Macro F1-score | 67.31% | 81.83% |
+| Weighted F1-score | 70.59% | 84.44% |
+| Correct predictions | 266 | 321 |
+| Incorrect predictions | 113 | 58 |
+| Mean CPU inference latency | 18.65 ms | 109.18 ms |
+
+### Findings
+
+- Transfer learning improved test accuracy by 14.51 percentage points.
+- MobileNetV2 achieved better F1-scores across all six classes.
+- Classification errors decreased by 48.67%.
+- The Custom CNN remains smaller and faster during inference.
+- Trash remains the most difficult category.
+- MobileNetV2 remains the preferred deployment model based on validation performance.
+
+CPU latency was measured using batch size 1, five warm-up iterations
+and 30 repetitions, excluding model loading and image preprocessing.
+
+Both models have completed training and held-out evaluation.
+Web application development remains pending.
 
