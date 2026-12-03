@@ -211,10 +211,65 @@ model selection must use training/validation only. Dataset tests run offline wit
 synthetic fixtures; an additional local-data integration check runs when prepared
 TrashNet manifests are present.
 
+## Baseline Custom CNN
+
+`src.models.custom_cnn.build_custom_cnn()` builds a `tf.keras` model accepting
+224×224×3 RGB values in [0,255]. Rescaling by 1/255 is inside the saved model.
+Four blocks use 16, 32, 64 and 128 filters, each with Conv2D (3×3, same padding),
+BatchNormalization, ReLU and 2×2 MaxPooling2D. GlobalAveragePooling2D feeds Dense
+(128, ReLU), Dropout (0.3) and Dense (6, Softmax). The model has **115,686 total
+parameters**, including 480 non-trainable BatchNormalization parameters.
+
+The training CLI reuses existing train and validation manifests and alphabetical
+class mapping. It never evaluates the test split or modifies the manifests.
+Training uses seed 42, deterministic TensorFlow operations, Adam (learning rate
+0.001), SparseCategoricalCrossentropy, batch size 32 and up to 25 epochs. Balanced
+class weights are computed only from training labels: N / (6 × class count).
+Training augmentation stays in the shared pipeline; validation is not augmented.
+
+Callbacks monitor `val_loss`: EarlyStopping (patience 5, restore best weights),
+ReduceLROnPlateau (patience 2, factor 0.5) and ModelCheckpoint (best full model).
+Training records accuracy and loss for both training and validation. Weighted
+training loss and unweighted validation loss need not be directly comparable.
+
+Full training command (provided for later use; **not executed for Issue #5**):
+
+```powershell
+.\.venv\Scripts\python.exe -m src.training.train_cnn --epochs 25 --batch-size 32 --learning-rate 0.001 --output-dir models/custom_cnn
+```
+
+Default full-training artifacts:
+
+- `models/custom_cnn/best_model.keras`: full model at minimum validation loss.
+- `models/custom_cnn/history.csv`: actual epoch-level training/validation history.
+- `models/custom_cnn/training_summary.json`: actual hyperparameters, model config,
+  parameter count, elapsed fitting time, best epoch and its validation loss and
+  accuracy, class weights, software versions, and SHA-256 checksums of the used
+  train/validation manifests and class mapping.
+- `reports/figures/custom_cnn_accuracy.png` and `custom_cnn_loss.png`: curves from
+  actual history.
+
+All artifacts are ignored. Existing artifacts are not overwritten: select a fresh
+`--output-dir` for another run; custom directories receive curves in their own
+`figures/` subdirectory. Synthetic smoke tests use temporary directories, are
+explicitly marked `synthetic`, and cannot target the default full-training output
+or figures directories. Run the complete tests with:
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -q
+```
+
+Only minimal synthetic fitting is used to verify the implementation. No TrashNet
+training or validation scores are available. CPU training duration is unmeasured;
+fixed seeds do not guarantee identical results across TensorFlow/hardware versions.
+Precision, recall, F1-score, confusion matrices and held-out test evaluation belong
+to the later evaluation stage. MobileNetV2 is not implemented yet.
+
 ## Current development status
 
 Issue #1 established the Python environment and project structure. Issue #3 adds
 acquisition, exploration, audited manifests, and reusable preprocessing pipelines.
-The dataset has been acquired and audited locally. No classification models have
-been implemented or trained, no experimental metrics are available, and the
-Streamlit application has not been implemented.
+The dataset has been acquired and audited locally. Issue #5 adds the baseline CNN
+and training entry point, verified with synthetic data only. No full training has
+been run, no experimental metrics are available, and the Streamlit application
+has not been implemented.
