@@ -221,3 +221,40 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Project datasets and generated artifacts (retain directory placeholders)
+/data/raw/**
+!/data/raw/**/
+!/data/raw/**/.gitkeep
+/data/processed/**
+!/data/processed/**/
+!/data/processed/**/.gitkeep
+/models/**
+!/models/**/
+!/models/**/.gitkeep
+/reports/figures/**
+!/reports/figures/**/
+!/reports/figures/**/.gitkeep
+
+# TensorFlow / Keras outputs
+*.keras
+*.h5
+*.hdf5
+*.ckpt
+*.ckpt.*
+checkpoint
+saved_model.pb
+saved_model.pbtxt
+keras_metadata.pb
+fingerprint.pb
+variables/
+events.out.tfevents.*
+logs/
+
+# Temporary files
+*.tmp
+*.temp
+*.bak
+*~
+tmp/
+temp/
