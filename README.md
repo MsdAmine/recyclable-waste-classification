@@ -5,6 +5,34 @@ of recyclable waste images using the TrashNet dataset. It compares a Custom CNN
 with MobileNetV2 transfer learning. A local FastAPI backend and React interface
 provide image classification, transparent model insights and project context.
 
+## Fast local startup
+
+For an installed checkout with **valid local checkpoints and artifact metadata**:
+
+```powershell
+.\scripts\start.ps1 -Mode Development
+```
+
+For the existing production build:
+
+```powershell
+npm --prefix frontend run build  # explicit build step; needed after frontend changes
+.\scripts\start.ps1 -Mode ProductionPreview
+```
+
+Application: **http://127.0.0.1:5173**. API documentation:
+**http://127.0.0.1:8000/docs**. Leave the launcher terminal open; press **Q** or
+**Ctrl+C** to stop its services. The launcher resolves paths from its own location,
+so it can also be invoked by absolute path from another working directory. It
+checks prerequisites and occupied ports, never installs/builds/downloads/trains
+automatically, and writes ignored diagnostic logs under `logs/startup/`.
+Production-preview serves a local Vite build; it is not a public production deployment.
+
+**A fresh clone does not contain trained models, datasets or evaluation results
+and cannot classify images until the required artifacts are supplied or generated.**
+See installation and artifact requirements below. For a timed walkthrough, use
+[the 3–5 minute demonstration guide](docs/demo-guide.md).
+
 ## Academic context
 
 Subject 27: **Détection et classification automatique des déchets recyclables**.
@@ -48,6 +76,7 @@ src/
   inference/       # Framework-independent upload preprocessing and prediction
 backend/           # FastAPI configuration, schemas, routes and model service
 frontend/          # React classifier, insights and project pages
+scripts/start.ps1   # Local development / production-preview launcher
 models/            # Generated model artifacts (ignored)
 tests/             # Environment and dataset tests
 reports/
@@ -63,11 +92,21 @@ figures must stay out of Git. Directory placeholders remain eligible for trackin
 
 ## Windows environment setup
 
-Use **64-bit Python 3.11.9** on Windows and PowerShell from the repository root.
+Reference environment: **64-bit Python 3.11.9**, **Node 24.14.1**, **npm 11.11.0**,
+and **Windows PowerShell 5.1**. The launcher accepts Node 24.x or 26+ and npm 11+;
+Node 24.14.1 is the tested reference. Python must be exactly 3.11.9 for this setup.
 Native Windows TensorFlow also requires the Microsoft Visual C++ Redistributable
 for Visual Studio 2015–2022 (x64); see the
 [TensorFlow installation prerequisites](https://www.tensorflow.org/install/pip).
-No CUDA installation is needed.
+No CUDA installation is needed. Install Python with the Windows `py` launcher and
+Node/npm on PATH. Verify them with `py -0p`, `node --version`, and `npm.cmd --version`.
+
+### Fresh clone and installation
+
+```powershell
+git clone https://github.com/MsdAmine/recyclable-waste-classification.git
+cd recyclable-waste-classification
+```
 
 The Python launcher may default to another version. Select Python 3.11 explicitly
 and verify its patch version before creating the local environment:
@@ -84,12 +123,87 @@ Install dependencies using only the environment's Python executable:
 .\.venv\Scripts\python.exe -m pip install --upgrade pip
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe -m pip check
+npm --prefix frontend ci
 ```
 
 Activation is optional; all commands here work without activating the environment
 or changing PowerShell's execution policy. Use `tf.keras` in project code; Keras
 is installed transitively by TensorFlow and is not a separate direct requirement.
 The pins cover direct dependencies, not a complete transitive lockfile.
+
+### Required artifacts and explicit reproduction
+
+Installing dependencies alone does not create a trained classifier. Either obtain
+an intact, matching local artifact bundle, or explicitly run the workflows below.
+The startup script does neither. Full readiness requires:
+
+- `data/processed/class_mapping.json` with the six alphabetical labels.
+- `models/custom_cnn/` and `models/mobilenet_v2/`, each containing
+  `best_model.keras`, `history.csv`, and `training_summary.json`.
+- `reports/evaluation/evaluation_summary.json`, `custom_cnn_metrics.json`, and
+  `mobilenet_v2_metrics.json`, consistent with the supplied checkpoint/summary/history
+  hashes. Other evaluation CSVs/figures remain part of the reproducible results.
+- MobileNetV2 stage checkpoints are additionally used when validating/repeating
+  evaluation; keep the full training artifact directories together.
+
+The API can start degraded without these files, but missing models cannot predict
+and missing results cannot populate Insights. The frontend never invents values or
+silently substitutes another model. Camera use and file upload do not require the
+raw dataset once valid local inference artifacts are available.
+
+For a **fresh artifact set only**, these are the explicit, potentially long-running
+commands. They download data/ImageNet weights, train and evaluate only when you
+choose to execute them; none were rerun for Issue #15:
+
+```powershell
+.\.venv\Scripts\python.exe -m src.data.download
+.\.venv\Scripts\python.exe -m src.data.prepare
+.\.venv\Scripts\python.exe -m src.data.pipeline
+.\.venv\Scripts\python.exe -m src.training.train_cnn --epochs 25 --batch-size 32 --learning-rate 0.001 --output-dir models/custom_cnn
+.\.venv\Scripts\python.exe -m src.training.train_mobilenet --stage1-epochs 10 --stage2-epochs 10 --stage1-learning-rate 0.001 --stage2-learning-rate 0.00001 --batch-size 32 --fine-tune-layers 30 --output-dir models/mobilenet_v2
+.\.venv\Scripts\python.exe -m src.evaluation.evaluate_models --validate-only
+.\.venv\Scripts\python.exe -m src.evaluation.evaluate_models --output-dir reports/evaluation --figures-dir reports/figures --warmup 5 --repeats 30
+```
+
+Existing outputs are protected from overwriting. Preserve historical runs; use
+fresh output locations for deliberate new experiments and configure artifact paths
+consistently afterward. Generated datasets, processed manifests, checkpoints,
+training histories, evaluation outputs, builds and launcher logs are excluded from
+Git. Their placeholders are tracked; they are not an artifact-distribution mechanism.
+Fixed seeds support reproduction but do not guarantee identical results across
+software/hardware changes.
+
+### Startup and camera troubleshooting
+
+- **Missing `.venv` or frontend dependencies:** follow the installation commands;
+  the launcher will not install anything for you.
+- **Missing preview build:** run `npm --prefix frontend run build`, then use
+  `-Mode ProductionPreview`. Preview serves the existing build, including its
+  build-time `VITE_API_BASE_URL`; rebuild after changing that setting.
+- **Missing checkpoints, mapping or evaluation artifacts:** inspect
+  `http://127.0.0.1:8000/api/health`, `/api/models`, and `/api/experiments`. Supply
+  matching files or intentionally reproduce them. Restart after changing artifacts.
+  `API degraded` means the backend is reachable but models, metrics, experiment
+  histories or another readiness check are unavailable. `API disconnected` means
+  no check received an HTTP response. Use **Retry connection** after recovery.
+- **Occupied ports:** the launcher refuses to start on occupied 8000/5173 ports
+  and never terminates their owners. Identify them with
+  `Get-NetTCPConnection -LocalPort 8000,5173 -State Listen -ErrorAction SilentlyContinue`;
+  stop your own prior launcher/terminal or use the manual service commands with
+  deliberate port, API URL and CORS changes. Never kill an unidentified process.
+- **Startup failure:** inspect the printed error and the per-run backend/frontend
+  log files in `logs/startup/`. The launcher's Windows Job Object closes only its
+  own process tree on failure, Q, Ctrl+C, or host termination. Finish active
+  requests before stopping; shutdown does not drain in-flight work.
+- **Script blocked by execution policy:** if permitted on your machine, use a
+  one-process invocation such as
+  `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\start.ps1 -Mode Development`.
+  No system-wide policy change is required.
+- **Unavailable camera:** allow browser permission, close other camera-using apps,
+  and use localhost or a secure context. Denial, absent hardware or unsupported
+  browsers leave **Choose an image** available. Closing/cancelling/navigating away
+  stops tracks and ignores delayed permission/capture callbacks. Physical-camera
+  verification is separate from simulated browser tests.
 
 ## Tests and environment verification
 
@@ -353,6 +467,7 @@ remain unchanged. Full training results are documented below; dataset limitation
 - Issue #9: Final model evaluation and comparison completed.
 - Issue #11: Local FastAPI inference service completed.
 - Issue #13: React classifier, insights dashboard and project pages implemented.
+- Issue #15: Camera/status integration corrections, local launcher and demo guide implemented.
 - Public deployment remains outside the current scope.
 
 ## MobileNetV2 experimental results

@@ -79,7 +79,7 @@ export function Classifier() {
       </div>
       <div className="hero-note"><span className="line-icon"><ScanLine size={24} /></span><div><strong>One item. Six possibilities.</strong><p>Built with deep learning.<br />Designed for thoughtful decisions.</p></div></div>
     </section>
-    {(backend.error || (!backend.loading && !backend.health?.ready)) && <div className="notice connection-notice" role="status"><span>{backend.error || 'The backend is partially ready. Available models can still classify; some artifacts may be missing.'}</span><button className="text-button" onClick={backend.refresh}><RefreshCw size={15} /> Retry connection</button></div>}
+    {backend.error && <div className="notice connection-notice" role="status"><span>{backend.error}</span><button className="text-button" onClick={backend.refresh}><RefreshCw size={15} /> Retry connection</button></div>}
     <div className="classifier-grid">
       <section className="panel workspace" aria-labelledby="upload-title">
         <div className="card-heading"><div><p className="eyebrow">YOUR IMAGE</p><h2 id="upload-title">Let’s take a closer look.</h2></div><span className="quiet-tag">Private by design</span></div>

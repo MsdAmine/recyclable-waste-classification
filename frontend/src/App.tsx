@@ -31,7 +31,7 @@ export function App() {
     <header className="site-header"><div className="header-inner">
       <NavLink to="/" className="brand" aria-label="EcoSort AI home"><span className="brand-mark"><Leaf size={23} /></span><span>EcoSort<span className="brand-ai"> AI</span></span></NavLink>
       <nav aria-label="Main navigation"><NavLink to="/" end>Classifier</NavLink><NavLink to="/insights">Model Insights</NavLink><NavLink to="/about">About</NavLink></nav>
-      <div className="header-actions"><span className={`connection ${backend.health?.inference_ready ? 'connected' : ''}`}><span aria-hidden="true" />{backend.loading ? 'Connecting' : backend.health?.inference_ready ? 'API connected' : 'API unavailable'}</span>
+      <div className="header-actions"><span className={`connection ${backend.connection}`} role="status" aria-label="Backend connection status"><span aria-hidden="true" />{{ connecting: 'Connecting', connected: 'API connected', degraded: 'API degraded', disconnected: 'API disconnected' }[backend.connection]}</span>
         <button className="icon-button theme-toggle" onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')} aria-label={`Switch to ${theme === 'light' ? 'dark' : 'light'} theme`}>{theme === 'light' ? <Moon size={19} /> : <Sun size={19} />}</button>
       </div>
     </div></header>
