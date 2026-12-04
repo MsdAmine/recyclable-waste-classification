@@ -74,7 +74,7 @@ describe('classifier', () => {
   })
   it('never falls back when MobileNetV2 is unavailable', async () => {
     vi.mocked(api.models).mockResolvedValue({ default_model: 'mobilenet_v2', models: availability.map(item => ({ ...item, available: item.model_id === 'custom_cnn' })) })
-    page(); await screen.findByText('API connected'); choose()
+    page(); await screen.findByText('API degraded'); choose()
     await waitFor(() => expect(screen.getByRole('radio', { name: /MobileNetV2/ })).toBeDisabled())
     expect(screen.getByRole('radio', { name: /MobileNetV2/ })).toBeChecked()
     expect(screen.getByRole('button', { name: 'Classify image' })).toBeDisabled()
@@ -104,7 +104,10 @@ describe('classifier', () => {
     expect(screen.getByRole('button', { name: 'Classify image' })).toBeDisabled()
   })
   it('reports an invalid file and backend failure without fake predictions', async () => {
+    vi.mocked(api.health).mockRejectedValue(new ApiError(0, 'Unavailable'))
     vi.mocked(api.models).mockRejectedValue(new ApiError(0, 'Unavailable'))
+    vi.mocked(api.classes).mockRejectedValue(new ApiError(0, 'Unavailable'))
+    vi.mocked(api.experiments).mockRejectedValue(new ApiError(0, 'Unavailable'))
     page()
     expect(await screen.findByText(/Backend unavailable. Start/)).toBeInTheDocument()
     choose(new File(['gif'], 'wrong.gif', { type: 'image/gif' }))

@@ -64,6 +64,7 @@ nav a.active { color: var(--primary); background: var(--soft); font-weight: 600;
 .connection { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: .78rem; white-space: nowrap; }
 .connection > span { width: 6px; height: 6px; border-radius: 100%; background: var(--muted); }
 .connection.connected > span { background: #109166; }
+.connection.degraded > span { background: #b78123; }
 .icon-button { background: transparent; border: 1px solid var(--border); color: var(--text); border-radius: 50%; width: 40px; height: 40px; display: inline-grid; place-items: center; }
 .page { max-width: 1240px; margin: auto; padding: 0 24px 88px; }
 .hero { padding: 64px 0 44px; }
