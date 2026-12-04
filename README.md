@@ -820,3 +820,25 @@ fallback to `index.html`. Local browser checks do not replace full assistive
 technology, device-camera or production load testing. No public deployment is
 configured.
 
+
+## Final functional verification
+
+- 114 Python automated tests passed.
+- 32 frontend automated tests passed.
+- Production-preview integration verified.
+- Physical webcam capture and classification successfully verified.
+- MobileNetV2 correctly classified a captured glass image with
+  65.5% Softmax confidence and 545.3 ms inference latency.
+- Simulated camera lifecycle and resource cleanup tests passed.
+- Full assistive-technology testing remains outside the verified scope.
+
+The physical-camera result is an individual functional test,
+not an additional scientific evaluation.
+
+## Project completion
+
+The technical implementation and academic deliverables are complete.
+Academic documents are maintained separately from this public repository.
+
+The application is intended for local academic demonstration.
+Public deployment remains outside the current scope.
