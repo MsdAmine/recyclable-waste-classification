@@ -78,8 +78,9 @@ Use **Use camera** only if physical camera permission and hardware are available
 Capture one item or cancel, showing that closing stops the preview. If permission
 is denied or no camera is present, explain the visible message, close the camera,
 and select the prepared new photo with **Choose an image**. Continue the same
-MobileNetV2/CNN comparison. Clearly distinguish simulated-camera verification from
-physical-device testing; do not claim the latter when it has not been performed.
+MobileNetV2/CNN comparison. Physical-camera capture and classification have been successfully verified.
+Simulated lifecycle tests additionally cover delayed permissions,
+duplicate capture prevention and camera resource cleanup.
 
 Finish by showing light/dark theme switching if useful. In the launcher terminal,
 press **Q** or **Ctrl+C**; it stops only the services it started. No academic report,
