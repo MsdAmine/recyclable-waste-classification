@@ -53,13 +53,13 @@ def classes(service=Depends(get_service)):
 def metrics(service=Depends(get_service)):
     if not service.metrics:
         raise HTTPException(503, "Evaluation artifacts unavailable.")
-    return {"status": "ok" if len(service.metrics) == 2 else "degraded", "models": service.metrics,
+    return {"status": "ok" if len(service.metrics) == len(MODEL_IDS) else "degraded", "models": service.metrics,
             "unavailable_models": [name for name in MODEL_IDS if name not in service.metrics]}
 
 
 @router.get("/experiments")
 def experiments(service=Depends(get_service)):
-    result = {"status": "ok" if len(service.experiments) == 2 else "degraded",
+    result = {"status": "ok" if len(service.experiments) == len(MODEL_IDS) else "degraded",
               "models": service.experiments, "unavailable_models": list(service.experiment_errors),
               "errors": service.experiment_errors, "benchmark": service.benchmark}
     if not service.experiments:

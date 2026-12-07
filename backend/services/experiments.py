@@ -9,13 +9,19 @@ from src.data.download import sha256_file
 from src.data.prepare import CLASS_MAPPING
 
 
-def load_experiments(settings):
+def read_evaluation_summary(settings):
+    """Use one configured run; never search other directories for missing models."""
+    evaluation = json.loads((settings.evaluation_dir / "evaluation_summary.json").read_text(encoding="utf-8"))
+    if (evaluation["status"] != "completed" or evaluation["class_mapping"] != CLASS_MAPPING
+            or sha256_file(settings.class_mapping_path) != evaluation["manifest_checksums"]["class_mapping.json"]):
+        raise ValueError("Invalid evaluation provenance")
+    return evaluation
+
+
+def load_experiments(settings, evaluation=None):
     models, errors = {}, {}
     try:
-        evaluation = json.loads((settings.evaluation_dir / "evaluation_summary.json").read_text(encoding="utf-8"))
-        if (evaluation["status"] != "completed" or evaluation["class_mapping"] != CLASS_MAPPING
-                or sha256_file(settings.class_mapping_path) != evaluation["manifest_checksums"]["class_mapping.json"]):
-            raise ValueError("Invalid evaluation provenance")
+        evaluation = read_evaluation_summary(settings) if evaluation is None else evaluation
     except Exception:
         return {}, {name: "Experiment provenance unavailable or invalid." for name in MODEL_IDS}, {}
     for name in MODEL_IDS:
@@ -34,6 +40,9 @@ def load_experiments(settings):
                     or any(summary["manifest_checksums"][key] != evaluation["manifest_checksums"][key]
                            for key in ("train.csv", "validation.csv", "class_mapping.json"))):
                 raise ValueError("Invalid training provenance")
+            batch_size = summary["batch_size"]
+            if type(batch_size) is not int or batch_size < 1 or provenance.get("training_batch_size", batch_size) != batch_size:
+                raise ValueError("Invalid training batch size")
             parameters = summary.get("model_parameters", summary.get("parameters"))
             if (parameters != provenance["parameters"] or checkpoint.stat().st_size != provenance["saved_file_bytes"]
                     or parameters <= 0 or summary["duration_seconds"] <= 0
@@ -74,12 +83,35 @@ def load_experiments(settings):
                     raise ValueError("History and summary disagree")
                 stages.append({"stage": stage, "epochs_completed": len(points), "best_epoch": recorded["best_epoch"],
                                "trainable_parameters": recorded.get("trainable_parameters")})
-            if name == "mobilenet_v2":
+            if name != "custom_cnn":
                 if [point["stage"] for point in history] != ["stage1"] * stage_counts["stage1"] + ["stage2"] * stage_counts["stage2"]:
                     raise ValueError("Interleaved training stages")
                 selected = min(("stage1", "stage2"), key=lambda stage: summary["stages"][stage]["validation_loss"])
                 if summary["selected_stage"] != selected or provenance["selected_stage"] != selected:
                     raise ValueError("Invalid selected stage")
+                architecture = "ResNet50" if name == "resnet50" else "MobileNetV2"
+                if summary["pretrained_weight_source"] != f"tf.keras.applications.{architecture} ImageNet weights":
+                    raise ValueError("Invalid pretrained weight source")
+                selected_metrics = summary["validation_metrics"]
+                if (summary["best_epoch"] != summary["stages"][selected]["best_epoch"]
+                        or any(not math.isclose(selected_metrics[f"validation_{key}"], summary["stages"][selected][f"validation_{key}"], abs_tol=1e-6)
+                               for key in ("loss", "accuracy"))):
+                    raise ValueError("Invalid selected validation metrics")
+                stage_hashes = provenance.get("stage_checkpoint_sha256", {})
+                if name == "resnet50" and set(stage_hashes) != {"stage1", "stage2"}:
+                    raise ValueError("Missing ResNet50 stage provenance")
+                for stage, digest in stage_hashes.items():
+                    if stage not in {"stage1", "stage2"} or sha256_file(directory / f"{stage}_best.keras") != digest:
+                        raise ValueError("Stage checkpoint checksum mismatch")
+                if stage_hashes and stage_hashes[selected] != provenance["model_sha256"]:
+                    raise ValueError("Selected checkpoint mismatch")
+            if name == "resnet50" and (
+                summary.get("test_split_evaluated") is not False or summary.get("input_shape") != [224, 224, 3]
+                or summary.get("normalization") != "ResNet50 RGB to BGR, ImageNet mean subtraction inside model"
+                or summary.get("include_top") is not False or summary.get("dense_units") != 128 or summary.get("dropout") != .3
+                or summary.get("batch_normalization") != "frozen; backbone called with training=False in both stages"
+            ):
+                raise ValueError("Invalid ResNet50 training configuration")
             selected_points = [point for point in history if point["stage"] == provenance["selected_stage"]]
             chosen = min(selected_points, key=lambda point: point["val_loss"])
             if (chosen["stage_epoch"] != provenance["best_epoch"]
@@ -89,10 +121,11 @@ def load_experiments(settings):
             models[name] = {
                 "model_id": name, "parameters": parameters, "checkpoint_size_bytes": checkpoint.stat().st_size,
                 "training_duration_seconds": summary["duration_seconds"],
+                "training_batch_size": batch_size,
                 "training_samples": summary["training_samples"], "validation_samples": summary["validation_samples"],
                 "selected_stage": provenance["selected_stage"], "best_epoch": provenance["best_epoch"],
                 "validation_accuracy": provenance["validation_accuracy"], "validation_loss": provenance["validation_loss"],
-                "fine_tuning_start_epoch": stage_counts["stage1"] + 1 if name == "mobilenet_v2" else None,
+                "fine_tuning_start_epoch": stage_counts["stage1"] + 1 if name != "custom_cnn" else None,
                 "stages": stages, "history": history,
             }
         except Exception:

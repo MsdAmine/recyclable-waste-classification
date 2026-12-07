@@ -15,10 +15,14 @@ export function metrics(accuracy: number): Metrics {
     latency: { mean_ms: 20, median_ms: 19, p95_ms: 22 } }
 }
 export function experiment(model: ModelId): Experiment {
-  return { model_id: model, parameters: 1200, checkpoint_size_bytes: 1024 ** 2, training_duration_seconds: 90,
-    training_samples: 6, validation_samples: 6, selected_stage: model === 'mobilenet_v2' ? 'stage2' : 'training', best_epoch: 1,
-    validation_accuracy: .7, validation_loss: .4, fine_tuning_start_epoch: model === 'mobilenet_v2' ? 2 : null,
+  return { model_id: model, parameters: 1200, checkpoint_size_bytes: 1024 ** 2, training_duration_seconds: 90, training_batch_size: model === 'resnet50' ? 16 : 32,
+    training_samples: 6, validation_samples: 6, selected_stage: model !== 'custom_cnn' ? 'stage2' : 'training', best_epoch: 1,
+    validation_accuracy: .7, validation_loss: .4, fine_tuning_start_epoch: model === 'resnet50' ? 3 : model === 'mobilenet_v2' ? 2 : null,
     stages: [{ stage: 'stage1', epochs_completed: 1, best_epoch: 1, trainable_parameters: 10 }],
-    history: [{ epoch: 1, stage: 'stage1', stage_epoch: 1, accuracy: .5, val_accuracy: .6, loss: .8, val_loss: .7, learning_rate: .001 },
+    history: model === 'resnet50' ? [
+      { epoch: 1, stage: 'stage1', stage_epoch: 1, accuracy: .5, val_accuracy: .6, loss: .8, val_loss: .7, learning_rate: .001 },
+      { epoch: 2, stage: 'stage1', stage_epoch: 2, accuracy: .6, val_accuracy: .65, loss: .6, val_loss: .6, learning_rate: .001 },
+      { epoch: 3, stage: 'stage2', stage_epoch: 1, accuracy: .8, val_accuracy: .9, loss: .3, val_loss: .2, learning_rate: .00001 },
+    ] : [{ epoch: 1, stage: 'stage1', stage_epoch: 1, accuracy: .5, val_accuracy: .6, loss: .8, val_loss: .7, learning_rate: .001 },
       { epoch: 2, stage: 'stage2', stage_epoch: 1, accuracy: .7, val_accuracy: .75, loss: .5, val_loss: .4, learning_rate: .00001 }] }
 }

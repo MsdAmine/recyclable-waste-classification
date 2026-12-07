@@ -1,6 +1,6 @@
 """Public response schemas: only explicit fields can leave the service."""
 
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -12,7 +12,7 @@ Nonnegative = Annotated[float, Field(ge=0, allow_inf_nan=False)]
 
 
 class PredictionResponse(BaseModel):
-    model_id: str
+    model_id: Literal["custom_cnn", "mobilenet_v2", "resnet50"]
     predicted_class: str
     class_index: int = Field(ge=0, le=5)
     confidence: Probability

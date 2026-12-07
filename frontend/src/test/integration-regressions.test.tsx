@@ -88,6 +88,7 @@ describe('backend connection states', () => {
   const models: ModelAvailability[] = [
     { model_id: 'mobilenet_v2', default: true, available: true, metrics_available: true, model_error: null, metrics_error: null },
     { model_id: 'custom_cnn', default: false, available: true, metrics_available: true, model_error: null, metrics_error: null },
+  { model_id: 'resnet50', default: false, available: true, metrics_available: true, model_error: null, metrics_error: null },
   ]
   const healthy: Health = { status: 'ok', ready: true, inference_ready: true, metrics_ready: true, default_model: 'mobilenet_v2', models }
   function page() { render(<MemoryRouter><BackendProvider><App /></BackendProvider></MemoryRouter>) }
@@ -96,7 +97,7 @@ describe('backend connection states', () => {
     vi.spyOn(api, 'health').mockResolvedValue(healthy)
     vi.spyOn(api, 'models').mockResolvedValue({ default_model: 'mobilenet_v2', models })
     vi.spyOn(api, 'classes').mockResolvedValue({ classes: CLASS_NAMES.map((name, index) => ({ class_name: name, class_index: index, sorting_recommendation: '' })), disclaimer: '' })
-    vi.spyOn(api, 'experiments').mockResolvedValue({ status: 'ok', models: { custom_cnn: experiment('custom_cnn'), mobilenet_v2: experiment('mobilenet_v2') }, unavailable_models: [], errors: {}, benchmark: {} })
+    vi.spyOn(api, 'experiments').mockResolvedValue({ status: 'ok', models: { custom_cnn: experiment('custom_cnn'), mobilenet_v2: experiment('mobilenet_v2'), resnet50: experiment('resnet50') }, unavailable_models: [], errors: {}, benchmark: {} })
   })
   it('moves from connecting to connected only after readiness checks complete', async () => {
     const health = deferred<Health>()
@@ -111,7 +112,7 @@ describe('backend connection states', () => {
     vi.mocked(api.models).mockResolvedValue({ default_model: 'mobilenet_v2', models: models.map(model => ({ ...model, available: model.model_id === 'custom_cnn' })) })
     page()
     expect(await screen.findByText('API degraded')).toBeInTheDocument()
-    expect(screen.getByText('MobileNetV2 is unavailable.')).toBeInTheDocument()
+    expect(screen.getByText(/MobileNetV2 is unavailable/)).toBeInTheDocument()
     expect(screen.getByRole('radio', { name: /MobileNetV2/ })).toBeChecked()
     expect(screen.getByRole('radio', { name: /MobileNetV2/ })).toBeDisabled()
     expect(screen.getByRole('radio', { name: /Custom CNN/ })).toBeEnabled()
@@ -131,6 +132,17 @@ describe('backend connection states', () => {
     expect(await screen.findByText('API disconnected')).toBeInTheDocument()
     expect(screen.getByText(/Backend unavailable. Start/)).toBeInTheDocument()
     expect(screen.getByRole('radio', { name: /Custom CNN/ })).toBeDisabled()
+  })
+  it('explains a legacy evaluation configuration without changing the default', async () => {
+    vi.mocked(api.health).mockResolvedValue({ ...healthy, ready: false, status: 'degraded', metrics_ready: false,
+      evaluation_mode: 'legacy_two_model', evaluation_warning: 'Legacy two-model evaluation configured; ResNet50 results are unavailable.' })
+    vi.mocked(api.models).mockResolvedValue({ default_model: 'mobilenet_v2', models: models.map(model => ({ ...model, metrics_available: model.model_id !== 'resnet50' })) })
+    vi.mocked(api.experiments).mockResolvedValue({ status: 'degraded', models: { custom_cnn: experiment('custom_cnn'), mobilenet_v2: experiment('mobilenet_v2') }, unavailable_models: ['resnet50'], errors: { resnet50: 'Unavailable' }, benchmark: {} })
+    page()
+    expect(await screen.findByText('API degraded')).toBeInTheDocument()
+    expect(screen.getByText(/Legacy two-model evaluation configured/)).toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: /MobileNetV2/ })).toBeChecked()
+    expect(screen.getByRole('radio', { name: /ResNet50/ })).toBeEnabled()
   })
   it('treats HTTP service errors as degraded rather than disconnected', async () => {
     for (const method of [api.health, api.models, api.classes, api.experiments]) vi.mocked(method).mockRejectedValue(new ApiError(503, 'Service unavailable'))

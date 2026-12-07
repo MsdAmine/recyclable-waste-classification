@@ -2,7 +2,7 @@
 
 EcoSort AI is an academic Deep Learning project exploring automatic classification
 of recyclable waste images using the TrashNet dataset. It compares a Custom CNN
-with MobileNetV2 transfer learning. A local FastAPI backend and React interface
+with MobileNetV2 and ResNet50 transfer learning. A local FastAPI backend and React interface
 provide image classification, transparent model insights and project context.
 
 ## Fast local startup
@@ -42,7 +42,7 @@ are not implemented.
 ## Objectives
 
 - Prepare reproducible training, validation, and test splits without data leakage.
-- Compare a Custom CNN with MobileNetV2 using accessible hardware.
+- Compare Custom CNN, MobileNetV2 and ResNet50 using accessible hardware.
 - Evaluate accuracy, precision, recall, and F1-score, with confusion matrices and
   training curves.
 - Provide an image classification interface and document model limitations.
@@ -70,7 +70,7 @@ notebooks/         # Dataset exploration notebook
 src/
   __init__.py
   data/            # Acquisition, validation, splitting, and tf.data pipelines
-  models/          # Custom CNN and MobileNetV2 architectures
+  models/          # Custom CNN, MobileNetV2 and ResNet50 architectures
   training/        # Training entry points and artifact utilities
   evaluation/      # Evaluation, comparison and visualization
   inference/       # Framework-independent upload preprocessing and prediction
@@ -138,13 +138,14 @@ an intact, matching local artifact bundle, or explicitly run the workflows below
 The startup script does neither. Full readiness requires:
 
 - `data/processed/class_mapping.json` with the six alphabetical labels.
-- `models/custom_cnn/` and `models/mobilenet_v2/`, each containing
+- `models/{custom_cnn,mobilenet_v2,resnet50}/`, each containing
   `best_model.keras`, `history.csv`, and `training_summary.json`.
-- `reports/evaluation/evaluation_summary.json`, `custom_cnn_metrics.json`, and
-  `mobilenet_v2_metrics.json`, consistent with the supplied checkpoint/summary/history
-  hashes. Other evaluation CSVs/figures remain part of the reproducible results.
-- MobileNetV2 stage checkpoints are additionally used when validating/repeating
-  evaluation; keep the full training artifact directories together.
+- `reports/evaluation_v2/evaluation_summary.json`, `model_comparison.csv`, and
+  `{custom_cnn,mobilenet_v2,resnet50}_metrics.json`, from the same evaluation run
+  and consistent with checkpoint/summary/history hashes. Other CSVs and figures
+  remain part of the reproducible results.
+- Both transfer models' stage checkpoints are used for provenance validation;
+  keep the full training artifact directories together.
 
 The API can start degraded without these files, but missing models cannot predict
 and missing results cannot populate Insights. The frontend never invents values or
@@ -153,7 +154,7 @@ raw dataset once valid local inference artifacts are available.
 
 For a **fresh artifact set only**, these are the explicit, potentially long-running
 commands. They download data/ImageNet weights, train and evaluate only when you
-choose to execute them; none were rerun for Issue #15:
+choose to execute them; the launcher never runs training or evaluation:
 
 ```powershell
 .\.venv\Scripts\python.exe -m src.data.download
@@ -161,8 +162,9 @@ choose to execute them; none were rerun for Issue #15:
 .\.venv\Scripts\python.exe -m src.data.pipeline
 .\.venv\Scripts\python.exe -m src.training.train_cnn --epochs 25 --batch-size 32 --learning-rate 0.001 --output-dir models/custom_cnn
 .\.venv\Scripts\python.exe -m src.training.train_mobilenet --stage1-epochs 10 --stage2-epochs 10 --stage1-learning-rate 0.001 --stage2-learning-rate 0.00001 --batch-size 32 --fine-tune-layers 30 --output-dir models/mobilenet_v2
-.\.venv\Scripts\python.exe -m src.evaluation.evaluate_models --validate-only
-.\.venv\Scripts\python.exe -m src.evaluation.evaluate_models --output-dir reports/evaluation --figures-dir reports/figures --warmup 5 --repeats 30
+.\.venv\Scripts\python.exe -m src.training.train_resnet50 --stage1-epochs 10 --stage2-epochs 10 --batch-size 16 --fine-tune-layers 30 --output-dir models/resnet50
+.\.venv\Scripts\python.exe -m src.evaluation.evaluate_models --models custom_cnn mobilenet_v2 resnet50 --validate-only
+.\.venv\Scripts\python.exe -m src.evaluation.evaluate_models --models custom_cnn mobilenet_v2 resnet50 --output-dir reports/evaluation_v2 --figures-dir reports/figures_v2 --warmup 5 --repeats 30
 ```
 
 Existing outputs are protected from overwriting. Preserve historical runs; use
@@ -493,9 +495,9 @@ Accuracy/loss curves go to `reports/figures/resnet50_{accuracy,loss}.png`.
 Existing artifacts are never overwritten; a custom output directory receives its
 own `figures/` subdirectory. Synthetic runs require isolated temporary directories.
 
-**ResNet50 training and held-out test evaluation are complete.** Backend and frontend
-integration remain unchanged; ResNet50 is not yet an application
-model. It is larger and more resource-intensive than MobileNetV2.
+**ResNet50 training and held-out test evaluation are complete.** ResNet50 is now
+available in the v1.1.0 application alongside Custom CNN and MobileNetV2.
+It is larger and more resource-intensive than MobileNetV2.
 
 ## Current development status
 
@@ -509,6 +511,7 @@ model. It is larger and more resource-intensive than MobileNetV2.
 - Issue #15: Camera/status integration corrections, local launcher and demo guide implemented.
 - Issue #19: ResNet50 architecture, two-stage trainer and full CPU training completed.
 - Issue #21: Three-model scientific evaluation completed successfully.
+- Issue #23: Three-model FastAPI/React integration and live verification completed.
 - Public deployment remains outside the current scope.
 
 ## MobileNetV2 experimental results
@@ -543,7 +546,7 @@ accuracy was 86.61%, but checkpoint selection was based on validation loss.
 Both models have completed training and held-out evaluation. The local application
 includes FastAPI and React; public deployment has not been performed.
 
-## Final model evaluation
+## Historical two-model evaluation methodology (v1.0.0)
 
 MobileNetV2 is the **preferred application candidate based on validation
 performance**, not test-set optimization. Implementing evaluation does not change
@@ -636,8 +639,9 @@ in the application sections.
 The evaluator additionally supports Custom CNN, MobileNetV2 and ResNet50 together.
 **The three-model held-out test evaluation completed on December 7, 2026.**
 The default two-model command and original `reports/evaluation/` and
-`reports/figures/` artifacts remain supported. Backend/frontend and the stable
-v1.0.0 release continue using their original two-model artifacts.
+`reports/figures/` artifacts remain supported. The stable v1.0.0 release retains
+its original artifacts. The v1.1.0 application defaults to the separate
+three-model `reports/evaluation_v2/` run.
 
 Validate metadata and checksums only (no checkpoint loading, test-image decoding
 or inference):
@@ -688,7 +692,7 @@ Test scores must not drive further model tuning. Differing training batch sizes,
 TrashNet label conflicts, limited dataset size and local CPU timing conditions
 remain comparison limitations.
 
-## Final held-out test evaluation
+## Historical two-model held-out results (v1.0.0)
 
 Both trained models were evaluated on the same 379 held-out
 TrashNet test images, without retraining or additional normalization.
@@ -758,7 +762,8 @@ Architecture:
 | `GET /api/classes` | Alphabetical mapping, sorting guidance and local-rules disclaimer |
 | `GET /api/experiments` | Validated training histories, model footprints, stage metadata and benchmark conditions |
 
-Supported models are `mobilenet_v2` and `custom_cnn`. No automatic fallback occurs
+Supported models are `custom_cnn`, `mobilenet_v2` and `resnet50`. MobileNetV2
+remains the default balanced option. No automatic fallback occurs
 when the default model is unavailable. Predictions return `model_id`,
 `predicted_class`, `class_index`, `confidence`, all six named `probabilities`,
 `sorting_recommendation`, `disclaimer` and `inference_duration_ms`. The duration
@@ -774,6 +779,7 @@ curl.exe http://127.0.0.1:8000/api/classes
 curl.exe http://127.0.0.1:8000/api/metrics/mobilenet_v2
 curl.exe -X POST http://127.0.0.1:8000/api/predict -F "image=@C:\path\sample.png"
 curl.exe -X POST http://127.0.0.1:8000/api/predict -F "image=@C:\path\sample.png" -F "model_id=custom_cnn"
+curl.exe -X POST http://127.0.0.1:8000/api/predict -F "image=@C:\path\sample.png" -F "model_id=resnet50"
 ```
 
 Images must be valid JPEG or PNG bytes; filename and MIME alone are not trusted.
@@ -796,10 +802,12 @@ capacity returns 429 with `Retry-After: 1`. Sorting guidance is deliberately sim
 
 Required local artifacts:
 
-- `models/{custom_cnn,mobilenet_v2}/best_model.keras`.
+- `models/{custom_cnn,mobilenet_v2,resnet50}/best_model.keras`, matching training
+  summaries/histories and the transfer-model stage checkpoints.
 - `data/processed/class_mapping.json`, matching the six alphabetical classes.
-- `reports/evaluation/evaluation_summary.json` and both `*_metrics.json` files for
-  metrics and full readiness. No metrics are invented when artifacts are missing.
+- `reports/evaluation_v2/evaluation_summary.json`, `model_comparison.csv` and all
+  three `*_metrics.json` files from that run. No metrics are invented when artifacts
+  are missing.
 
 The service validates model shapes/internal normalization and metric schemas,
 class mapping, sample counts, checkpoint hashes and evaluation provenance. Metrics
@@ -809,12 +817,44 @@ can still predict when metrics are missing. Artifact state is loaded at startup;
 restart the process after replacing artifacts. API errors do not expose paths or
 stack traces.
 
+### v1.1.0 artifact compatibility and memory
+
+Experimental data comes from the single configured evaluation directory. There is
+no fallback search across v1/v2 directories. Metrics must agree with that run's
+summary, checkpoint/test-manifest provenance and comparison CSV, including latency.
+Experiments validate training-summary/history hashes, validation selection, stage
+order and stage checkpoint provenance. Missing/inconsistent artifacts affect the
+relevant model; an available checkpoint can still predict without metrics/history.
+
+The `ECOSORT_EVALUATION_DIR` override is preserved. Using legacy
+`reports/evaluation/` is an explicit degraded two-model configuration: health reports
+`evaluation_mode: legacy_two_model` and a warning; ResNet50 metrics/history remain
+unavailable. Stray v2 files are never combined with that run. The original v1.0.0
+artifacts remain untouched.
+
+Each lifespan/worker loads exactly one instance of each available checkpoint with
+`compile=False`. ResNet50 preprocessing is registered before deserialization.
+Uploaded RGB values stay in [0,255]; each saved model owns its preprocessing.
+Repeated service initialization does not duplicate models. Keep one Uvicorn worker
+for local use; multiple workers each allocate their own three models. Float32 model
+variables alone total roughly 101 MiB; TensorFlow buffers, activations and allocator
+caches add memory. **Checkpoint size is disk storage, not runtime RAM consumption.**
+The existing semaphore still bounds inference across all three models.
+
+A read-only Windows startup check loaded all three checkpoints and matching v2
+metrics/histories without inference or duplicate instances. Process working set
+rose from 353.25 MiB before loading to 641.47 MiB afterward. This is one observed
+startup footprint, not peak prediction RAM or a portable memory guarantee.
+
+Live three-model API and UI verification, physical-camera capture and ResNet50 inference were completed on December 7, 2026. Camera predictions remain sensitive to lighting, framing and image quality. Academic deliverables and
+personal screenshots remain private and outside repository content.
+
 Optional environment configuration (set before starting Uvicorn):
 
 | Variable | Default |
 |---|---|
 | `ECOSORT_MODEL_DIR` | Repository `models/`, containing each model's subdirectory |
-| `ECOSORT_EVALUATION_DIR` | Repository `reports/evaluation/` |
+| `ECOSORT_EVALUATION_DIR` | Repository `reports/evaluation_v2/` |
 | `ECOSORT_CLASS_MAPPING` | Repository `data/processed/class_mapping.json` |
 | `ECOSORT_INFERENCE_CONCURRENCY` | `1` (positive integer, per process) |
 
@@ -860,11 +900,11 @@ Routes:
   a default MobileNetV2 selection. Missing MobileNetV2 never silently selects CNN.
   Results include all six probabilities, confidence, inference duration, sorting
   guidance and a local-rules disclaimer. An explicit comparison action can run the
-  same image through the other available model.
+  same image sequentially through either other available model.
 - `/insights`: actual test metrics, per-class tables/F1 charts, raw or row-normalized
   confusion matrices with actual rows/predicted columns, CPU latency, model sizes,
   parameter counts, training durations and real accuracy/loss histories. The
-  MobileNetV2 fine-tuning transition uses the artifact's actual epoch boundary.
+  MobileNetV2 and ResNet50 fine-tuning transitions use actual artifact boundaries.
   Accessible tables accompany plots. No production mock metrics are supplied.
 - `/about`: academic context, audited TrashNet distribution and split counts,
   architecture/methodology summaries, limitations and the public GitHub link.
@@ -890,7 +930,7 @@ At startup, it binds each training summary, history CSV and selected checkpoint 
 the SHA-256 hashes in `evaluation_summary.json`. It also checks class mapping,
 training manifest provenance, epoch/stage order, finite history values, best-epoch
 agreement and model metadata consistency. Public fields include model ID,
-parameters, checkpoint bytes, training duration/sample counts, selected stage,
+parameters, checkpoint bytes (disk storage), training duration/sample counts and batch size, selected stage,
 best epoch, validation metrics, stage trainable counts where recorded, and
 accuracy/loss/learning-rate history with cumulative and stage-local epochs.
 Benchmark settings are exposed through a fixed public field list.
