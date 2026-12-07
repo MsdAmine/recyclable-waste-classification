@@ -154,10 +154,29 @@ def save_comparison_figures(comparison, all_metrics, figures_dir):
     plt.close(figure)
     figure, axis = plt.subplots(figsize=(9, 4))
     positions = np.arange(6)
+    width = .7 / len(names)
     for index, name in enumerate(names):
-        axis.bar(positions + (index - .5) * .35, [all_metrics[name]["per_class"][label]["f1-score"] for label in CLASSES], width=.35, label=name)
+        axis.bar(positions + (index - (len(names) - 1) / 2) * width,
+                 [all_metrics[name]["per_class"][label]["f1-score"] for label in CLASSES], width=width, label=name)
     axis.set(xticks=positions, xticklabels=CLASSES, ylim=(0, 1), ylabel="Test F1-score")
     axis.legend()
     figure.tight_layout()
     figure.savefig(figures_dir / "per_class_f1_comparison.png", dpi=150)
     plt.close(figure)
+
+
+def save_training_figures(name, history, figures_dir):
+    """Plot the validated, recorded history without fitting or smoothing."""
+    epochs = [int(row["epoch"]) for row in history]
+    transition = next((int(row["epoch"]) - .5 for row in history if row.get("stage") == "stage2"), None)
+    for metric in ("accuracy", "loss"):
+        figure, axis = plt.subplots(figsize=(7, 4))
+        axis.plot(epochs, [float(row[metric]) for row in history], label="Training")
+        axis.plot(epochs, [float(row[f"val_{metric}"]) for row in history], label="Validation")
+        if transition is not None:
+            axis.axvline(transition, linestyle="--", color="gray", label="Fine-tuning begins")
+        axis.set(xlabel="Epoch", ylabel=metric.capitalize(), title=f"{name}: recorded training {metric}")
+        axis.legend()
+        figure.tight_layout()
+        figure.savefig(figures_dir / f"{name}_{metric}.png", dpi=150)
+        plt.close(figure)

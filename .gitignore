@@ -235,6 +235,12 @@ __marimo__/
 /reports/evaluation/**
 !/reports/evaluation/**/
 !/reports/evaluation/**/.gitkeep
+/reports/evaluation_v2/**
+!/reports/evaluation_v2/**/
+!/reports/evaluation_v2/**/.gitkeep
+/reports/figures_v2/**
+!/reports/figures_v2/**/
+!/reports/figures_v2/**/.gitkeep
 
 # TensorFlow / Keras outputs
 *.keras

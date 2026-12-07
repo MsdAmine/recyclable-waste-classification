@@ -493,8 +493,8 @@ Accuracy/loss curves go to `reports/figures/resnet50_{accuracy,loss}.png`.
 Existing artifacts are never overwritten; a custom output directory receives its
 own `figures/` subdirectory. Synthetic runs require isolated temporary directories.
 
-**ResNet50 training is complete; held-out test evaluation remains pending.** Backend, frontend,
-and evaluation integration remain unchanged; ResNet50 is not yet an application
+**ResNet50 training and held-out test evaluation are complete.** Backend and frontend
+integration remain unchanged; ResNet50 is not yet an application
 model. It is larger and more resource-intensive than MobileNetV2.
 
 ## Current development status
@@ -508,6 +508,7 @@ model. It is larger and more resource-intensive than MobileNetV2.
 - Issue #13: React classifier, insights dashboard and project pages implemented.
 - Issue #15: Camera/status integration corrections, local launcher and demo guide implemented.
 - Issue #19: ResNet50 architecture, two-stage trainer and full CPU training completed.
+- Issue #21: Three-model scientific evaluation completed successfully.
 - Public deployment remains outside the current scope.
 
 ## MobileNetV2 experimental results
@@ -629,6 +630,63 @@ recorded audit without decoding real held-out images. Held-out scores, confusion
 matrices and latency results are documented below. FastAPI and React are documented
 in the application sections.
 
+
+## Three-model evaluation (Issue #21)
+
+The evaluator additionally supports Custom CNN, MobileNetV2 and ResNet50 together.
+**The three-model held-out test evaluation completed on December 7, 2026.**
+The default two-model command and original `reports/evaluation/` and
+`reports/figures/` artifacts remain supported. Backend/frontend and the stable
+v1.0.0 release continue using their original two-model artifacts.
+
+Validate metadata and checksums only (no checkpoint loading, test-image decoding
+or inference):
+
+```powershell
+.\.venv\Scripts\python.exe -m src.evaluation.evaluate_models --models custom_cnn mobilenet_v2 resnet50 --validate-only
+```
+
+Full three-model evaluation:
+
+```powershell
+.\.venv\Scripts\python.exe -m src.evaluation.evaluate_models --models custom_cnn mobilenet_v2 resnet50 --output-dir reports/evaluation_v2 --figures-dir reports/figures_v2 --warmup 5 --repeats 30
+```
+
+Including `resnet50` also selects these v2 directories by default. The evaluator
+registers `src.models.resnet50` before loading its checkpoint with `compile=False`.
+It validates both transfer models' stage order, stage-local/cumulative epochs,
+finite history values, best validation epochs, selected-stage checkpoint identity,
+ImageNet weight source, and manifest provenance. ResNet50's recorded input/head
+configuration and internal preprocessing are checked. All three receive the same
+379 images in manifest order, raw float32 RGB [0,255], batch size 32, without
+augmentation, shuffling or extra normalization. Models are loaded, evaluated and
+benchmarked sequentially, then released before loading the next model.
+
+The existing metrics/prediction/report schemas are retained with additive metadata.
+`reports/evaluation_v2/` contains each model's metrics JSON, classification-report
+CSV and predictions CSV, plus `model_comparison.csv` and `evaluation_summary.json`.
+The comparison records parameter counts, checkpoint bytes, training duration,
+**training batch size** (Custom CNN 32, MobileNetV2 32, ResNet50 16), selected
+checkpoint validation metrics, test metrics and CPU mean/median/p95 latency.
+Training batch sizes come from actual summaries; evaluation uses 32 for all models.
+Checkpoint file size is disk storage, **not runtime memory consumption**.
+
+`reports/figures_v2/` contains per-model raw/normalized confusion matrices,
+deterministic misclassified-image grids, and accuracy/loss curves plotted directly
+from the existing `history.csv` files. Transfer-learning curves mark the actual
+fine-tuning boundary. It also contains `model_comparison.png` and
+`per_class_f1_comparison.png` for all three models. CPU benchmarking uses the same
+predecoded image, five warmups and 30 measured batch-size-1 calls, excluding model
+loading and image decoding/resizing, as described above.
+
+Both v2 directories are ignored except `.gitkeep` placeholders. Existing artifacts
+cannot be overwritten; repeat runs require fresh output and figure directories.
+Three-model outputs cannot overlap the original evaluation/figure directories,
+checkpoints, datasets or source. Checkpoint selection remains based on validation
+loss, and this evaluation does not change the application's MobileNetV2 selection.
+Test scores must not drive further model tuning. Differing training batch sizes,
+TrashNet label conflicts, limited dataset size and local CPU timing conditions
+remain comparison limitations.
 
 ## Final held-out test evaluation
 
@@ -903,9 +961,49 @@ Full CPU training completed successfully on December 7, 2026.
 | Selected checkpoint size | 203.72 MiB |
 
 The selected checkpoint minimizes validation loss across both
-training stages. The held-out test set has not been evaluated.
+training stages. The held-out test evaluation is documented in the three-model experimental evaluation section.
 
 Checkpoint loading and single-image inference were verified
 in a separate Python process.
 
 ResNet50 used batch size 16 instead of 32 to reduce memory pressure.
+
+## Three-model experimental evaluation
+
+Completed on December 7, 2026, using the same 379 held-out test
+images and unchanged training checkpoints.
+
+| Metric | Custom CNN | MobileNetV2 | ResNet50 |
+|---|---:|---:|---:|
+| Test accuracy (%) | 70.18 | 84.70 | 88.13 |
+| Macro precision (%) | 68.72 | 83.09 | 86.41 |
+| Macro recall (%) | 69.74 | 81.39 | 86.68 |
+| Macro F1 (%) | 67.31 | 81.83 | 86.37 |
+| Weighted F1 (%) | 70.59 | 84.44 | 88.12 |
+| Test loss | 0.7940 | 0.5371 | 0.3932 |
+| Correct predictions | 266 | 321 | 334 |
+| Parameters | 115686 | 2422726 | 23850758 |
+| Checkpoint size (MiB) | 1.41 | 22.60 | 203.72 |
+| Training duration (s) | 1036.23 | 730.52 | 1219.84 |
+| Training batch size | 32 | 32 | 16 |
+| Mean inference latency (ms) | 17.61 | 107.30 | 192.80 |
+| Median inference latency (ms) | 16.82 | 106.88 | 191.82 |
+| P95 inference latency (ms) | 22.56 | 111.36 | 198.12 |
+
+ResNet50 achieved the highest test accuracy and macro F1.
+MobileNetV2 remains the existing default application candidate.
+Custom CNN achieved the lowest inference latency.
+
+The benchmark uses CPU inference with batch size 1, five warmup
+iterations and 30 measured repetitions. Loading, decoding and
+resizing are excluded from the inference measurements.
+
+Checkpoint sizes measure disk storage, not runtime memory.
+ResNet50 used a smaller training batch size because of memory
+constraints, so training conditions are not completely identical.
+
+The original two-model artifacts remain preserved. The new
+evaluation artifacts are stored in reports/evaluation_v2/ and
+reports/figures_v2/.
+
+No model was retrained or selected using held-out test results.
