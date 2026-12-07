@@ -477,8 +477,7 @@ independent val_loss checkpoints, EarlyStopping patience 3, and
 ReduceLROnPlateau patience 2/factor 0.5. The lowest validation loss selects the
 final checkpoint across stages; ties favor Stage 1.
 
-Existing manifests, training-only augmentation/class weights, seed 42, and batch
-size 32 are reused. No test split is evaluated. Epochs, learning rates, batch size,
+Existing manifests, training-only augmentation/class weights, seed 42 are reused. The default batch size is 32; the recorded experiment used 16. No test split is evaluated. Epochs, learning rates, batch size,
 fine-tuning layer count, and output directory are configurable:
 
 ```powershell
@@ -494,7 +493,7 @@ Accuracy/loss curves go to `reports/figures/resnet50_{accuracy,loss}.png`.
 Existing artifacts are never overwritten; a custom output directory receives its
 own `figures/` subdirectory. Synthetic runs require isolated temporary directories.
 
-**ResNet50 training and experimental results are pending.** Backend, frontend,
+**ResNet50 training is complete; held-out test evaluation remains pending.** Backend, frontend,
 and evaluation integration remain unchanged; ResNet50 is not yet an application
 model. It is larger and more resource-intensive than MobileNetV2.
 
@@ -508,7 +507,7 @@ model. It is larger and more resource-intensive than MobileNetV2.
 - Issue #11: Local FastAPI inference service completed.
 - Issue #13: React classifier, insights dashboard and project pages implemented.
 - Issue #15: Camera/status integration corrections, local launcher and demo guide implemented.
-- Issue #19: ResNet50 architecture and two-stage trainer implemented; actual training pending.
+- Issue #19: ResNet50 architecture, two-stage trainer and full CPU training completed.
 - Public deployment remains outside the current scope.
 
 ## MobileNetV2 experimental results
