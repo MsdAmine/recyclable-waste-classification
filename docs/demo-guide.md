@@ -4,8 +4,9 @@
 
 - Use the reference Windows environment: Python 3.11.9 (64-bit), Node 24.14.1,
   npm 11.11.0, installed `.venv` requirements and `frontend/node_modules` from `npm ci`.
-- Supply both trained checkpoints, training histories/summaries, alphabetical class
-  mapping and matching evaluation artifacts listed in README. A fresh clone alone
+- Supply all three trained checkpoints, training histories/summaries, stage checkpoints,
+  alphabetical mapping and matching `reports/evaluation_v2/` artifacts listed in README.
+  Preserve the original v1.0.0 artifacts. A fresh clone alone
   cannot classify. Do not train, acquire data or rerun evaluation during the demo.
 - Prepare a **new JPEG/PNG outside TrashNet**, under 5 MiB and 20 million pixels.
   Photograph one everyday item in good light. Do not promise a particular prediction.
@@ -23,6 +24,9 @@ Visit http://127.0.0.1:8000/api/health (or use `Invoke-RestMethod`); confirm
 `ready: true`, `inference_ready: true`, and `metrics_ready: true`. Visit
 `/api/experiments` and confirm `status: ok` for complete Insights. If degraded,
 resolve the reported missing/inconsistent local artifacts before the timed demo.
+A legacy two-model evaluation directory is explicitly degraded: ResNet50 metrics
+and history remain unavailable. Data from other runs is never substituted. Missing
+checkpoints disable only the relevant option; there is no automatic model fallback.
 API documentation is at http://127.0.0.1:8000/docs.
 
 ## 0:00–1:30 · Classify, then compare
@@ -30,7 +34,7 @@ API documentation is at http://127.0.0.1:8000/docs.
 1. Open http://127.0.0.1:5173. Introduce the goal: a sorting aid for six material
    categories, not a guarantee of recyclability. Point out the connected status.
 2. Upload the prepared new photo. Show the preview and the explicit model choice.
-   MobileNetV2 is the default, chosen from validation performance; there is no
+   MobileNetV2 remains the default balanced option; there is no
    automatic fallback if it is unavailable.
 3. Press **Classify image**. Describe only the result actually returned: predicted
    category, six probabilities, sorting recommendation and disclaimer. If it is
@@ -40,7 +44,10 @@ API documentation is at http://127.0.0.1:8000/docs.
    output materialization, not upload, decoding, resizing or total request latency.
 5. Press **Compare with Custom CNN** to classify the **same image**. Compare the
    actual category, confidence and duration without assuming which model wins this
-   individual example. No image is saved by the backend.
+   individual example. Then press **Compare with ResNet50** for the same image.
+   Wait for each request to finish. CNN has the fastest measured inference,
+   MobileNetV2 balances performance/cost, and ResNet50 has the highest measured
+   classification accuracy in the supplied evaluation. No image is saved.
 
 ## 1:30–3:00 · Read the evidence
 
@@ -49,11 +56,15 @@ API documentation is at http://127.0.0.1:8000/docs.
 2. Open the raw confusion matrix: **rows are actual labels; columns are predictions**.
    The diagonal is correct classifications. Toggle **Row-normalized** to compare the
    share of outcomes within each actual class; each supported row sums to 100%.
-3. Show CPU mean/median/p95 latency and the model footprint. The benchmark uses the
+3. Show three-model CPU mean/median/p95 latency and model footprint, including
+   training batch sizes (CNN/MobileNetV2 32, ResNet50 16). Checkpoint size measures
+   disk storage, not runtime RAM. The benchmark uses the
    same single image, batch size 1, five warm-ups and 30 timed calls, excluding model
    loading and preprocessing. Hardware and shared CPU load affect timing.
 4. Show training/validation accuracy and loss curves. MobileNetV2 feature extraction
    ends at epoch 10; fine-tuning begins at epoch 11 in these recorded artifacts.
+   Select ResNet50 and show its independent history and boundary (also epoch 11
+   in the supplied run). Boundaries come from API history, not an assumed constant.
    Explain that the backbone was first frozen, then its last 30 layers were eligible
    for fine-tuning except BatchNormalization. The optimizer was recompiled at a
    lower learning rate; the best checkpoint was selected across both stages by
@@ -63,7 +74,11 @@ API documentation is at http://127.0.0.1:8000/docs.
 
 Open **About**. Show TrashNet's 2,527 images, six classes and the recorded
 1,767/381/379 train/validation/test split. Contrast the four-block Custom CNN with
-the ImageNet-pretrained MobileNetV2 backbone and shared six-class head design.
+MobileNetV2's inverted residuals/depthwise separable convolutions and ResNet50's
+residual connections/bottleneck blocks. Both use ImageNet transfer learning and a
+shared six-class head. Inputs remain RGB [0,255]: CNN rescales by 1/255,
+MobileNetV2 rescales to [-1,1], and ResNet50 converts to BGR and subtracts ImageNet
+means inside the saved model. Explain accuracy versus computational cost.
 
 Mention the small, mostly plain-background dataset, paper/trash imbalance, three
 exact duplicate pairs with conflicting labels retained within single splits,
@@ -78,7 +93,8 @@ Use **Use camera** only if physical camera permission and hardware are available
 Capture one item or cancel, showing that closing stops the preview. If permission
 is denied or no camera is present, explain the visible message, close the camera,
 and select the prepared new photo with **Choose an image**. Continue the same
-MobileNetV2/CNN comparison. Physical-camera capture and classification have been successfully verified.
+three-model comparison. Earlier camera verification concerned the original models;
+physical-camera capture and ResNet50 classification still need manual verification.
 Simulated lifecycle tests additionally cover delayed permissions,
 duplicate capture prevention and camera resource cleanup.
 

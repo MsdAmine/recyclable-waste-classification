@@ -3,7 +3,7 @@ import { Camera as CameraIcon, Check, Clock3, ImagePlus, Leaf, LoaderCircle, Ref
 import { api } from '../api'
 import { useBackend } from '../components/backend-state'
 import { Camera } from '../components/Camera'
-import { CLASS_NAMES, MODEL_LABELS, type ModelId, type Prediction } from '../types'
+import { CLASS_NAMES, MODEL_IDS, MODEL_LABELS, MODEL_DESCRIPTIONS, type ModelId, type Prediction } from '../types'
 import { milliseconds, percent, titleCase, validateImageFile } from '../format'
 
 export function Classifier() {
@@ -70,7 +70,7 @@ export function Classifier() {
       if (request === generation.current) { inFlight.current = false; setBusy(false) }
     }
   }
-  const other: ModelId = result?.model_id === 'mobilenet_v2' ? 'custom_cnn' : 'mobilenet_v2'
+  const alternatives = MODEL_IDS.filter(id => id !== result?.model_id && backend.models.some(item => item.model_id === id && item.available))
   return <>
     <section className="hero classifier-hero">
       <div><p className="eyebrow"><span className="tiny-leaf"><Leaf size={14} /></span> SMALL ACTIONS. INFORMED CHOICES.</p>
@@ -92,11 +92,11 @@ export function Classifier() {
         </div>
         <div className="upload-toolbar"><span>{file ? <><Check size={15} /> <span className="filename">{file.name}</span></> : <><ShieldCheck size={16} /> Images are never stored</>}</span><button className="text-button" onClick={() => setCamera(true)}><CameraIcon size={17} /> Use camera</button></div>
         <fieldset className="model-fieldset"><legend>Choose a model</legend><div className="model-options">
-          {(['mobilenet_v2', 'custom_cnn'] as ModelId[]).map(id => {
+          {(['mobilenet_v2', 'custom_cnn', 'resnet50'] as ModelId[]).map(id => {
             const item = backend.models.find(entry => entry.model_id === id)
-            return <label key={id} className={`model-option ${model === id ? 'selected' : ''} ${!item?.available ? 'unavailable' : ''}`}><input type="radio" name="model" value={id} checked={model === id} disabled={!item?.available} onChange={() => { invalidate(); setModel(id) }} /><span><strong>{MODEL_LABELS[id]}{id === 'mobilenet_v2' && <span className="preferred-tag">Preferred</span>}</strong><small>{backend.loading ? 'Checking availability…' : !item?.available ? 'Currently unavailable' : id === 'mobilenet_v2' ? 'ImageNet transfer learning' : 'Compact baseline network'}</small></span></label>
+            return <label key={id} className={`model-option ${model === id ? 'selected' : ''} ${!item?.available ? 'unavailable' : ''}`}><input type="radio" name="model" value={id} checked={model === id} disabled={!item?.available || busy} onChange={() => { invalidate(); setModel(id) }} /><span><strong>{MODEL_LABELS[id]}{id === 'mobilenet_v2' && <span className="preferred-tag">Default</span>}</strong><small>{backend.loading ? 'Checking availability…' : !item?.available ? 'Currently unavailable' : MODEL_DESCRIPTIONS[id]}</small></span></label>
           })}
-        </div><p className="fine-print">Preferred model selected from validation performance. No automatic fallback.</p></fieldset>
+        </div><p className="fine-print">MobileNetV2 remains the default balanced option. Descriptions refer to the recorded local evaluation. No automatic fallback.</p></fieldset>
         {error && <div className="notice error" role="alert">{error}</div>}
         <button className="button primary full classify-button" disabled={!file || !available || busy} onClick={() => void submit()}>{busy ? <><LoaderCircle className="spin" size={19} /> Classifying image…</> : <><Sparkles size={18} /> Classify image</>}</button>
       </section>
@@ -109,7 +109,7 @@ export function Classifier() {
           <div className="recommendation"><Leaf size={20} /><div><h3>A thoughtful next step</h3><p>{result.sorting_recommendation}</p></div></div>
           <p className="fine-print">{result.disclaimer} Confidence is the maximum Softmax probability, not guaranteed correctness.</p>
           <p className="model-credit">Classified with {MODEL_LABELS[result.model_id]}</p>
-          {backend.models.some(item => item.model_id === other && item.available) && <button className="button secondary full" onClick={() => void submit(other)}><RefreshCw size={16} /> Compare with {MODEL_LABELS[other]}</button>}
+          <div className="comparison-actions">{alternatives.map(id => <button key={id} className="button secondary full" onClick={() => void submit(id)}><RefreshCw size={16} /> Compare with {MODEL_LABELS[id]}</button>)}</div>
         </div> : <div className="result-empty"><span className="result-emblem"><Leaf size={35} strokeWidth={1.3} /></span><h2>Clarity starts<br />with one image.</h2><p>Your classification, class probabilities and sorting guidance will appear here.</p><div className="category-chips">{CLASS_NAMES.map(name => <span key={name}>{titleCase(name)}</span>)}</div></div>}
         {!result && !busy && <div className="result-bottom"><Trash2 size={18} /><p>Sorting rules vary by location.<br />Always check your local guidance.</p></div>}
       </aside>

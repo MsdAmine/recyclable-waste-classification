@@ -12,6 +12,7 @@ import { experiment, metrics, prediction } from './fixtures'
 const availability: ModelAvailability[] = [
   { model_id: 'mobilenet_v2', default: true, available: true, metrics_available: true, model_error: null, metrics_error: null },
   { model_id: 'custom_cnn', default: false, available: true, metrics_available: true, model_error: null, metrics_error: null },
+  { model_id: 'resnet50', default: false, available: true, metrics_available: true, model_error: null, metrics_error: null },
 ]
 function page(path = '/') {
   return render(<MemoryRouter initialEntries={[path]}><BackendProvider><App /></BackendProvider></MemoryRouter>)
@@ -25,9 +26,9 @@ beforeEach(() => {
   vi.spyOn(api, 'models').mockResolvedValue({ default_model: 'mobilenet_v2', models: availability })
   vi.spyOn(api, 'classes').mockResolvedValue({ classes: CLASS_NAMES.map((name, index) => ({ class_name: name, class_index: index, sorting_recommendation: 'Follow local rules.' })), disclaimer: 'Local rules vary.' })
   vi.spyOn(api, 'predict').mockResolvedValue(prediction())
-  vi.spyOn(api, 'metrics').mockResolvedValue({ status: 'ok', models: { custom_cnn: metrics(.7), mobilenet_v2: metrics(.8) }, unavailable_models: [] })
-  vi.spyOn(api, 'modelMetrics').mockResolvedValue({ model_id: 'mobilenet_v2', metrics: metrics(.8) })
-  vi.spyOn(api, 'experiments').mockResolvedValue({ status: 'ok', models: { custom_cnn: experiment('custom_cnn'), mobilenet_v2: experiment('mobilenet_v2') }, errors: {}, unavailable_models: [], benchmark: { batch_size: 1, warmup_iterations: 5, repeats: 30 } })
+  vi.spyOn(api, 'metrics').mockResolvedValue({ status: 'ok', models: { custom_cnn: metrics(.7), mobilenet_v2: metrics(.8), resnet50: metrics(.9) }, unavailable_models: [] })
+  vi.spyOn(api, 'modelMetrics').mockImplementation(async id => ({ model_id: id, metrics: metrics(id === 'resnet50' ? .9 : id === 'custom_cnn' ? .7 : .8) }))
+  vi.spyOn(api, 'experiments').mockResolvedValue({ status: 'ok', models: { custom_cnn: experiment('custom_cnn'), mobilenet_v2: experiment('mobilenet_v2'), resnet50: experiment('resnet50') }, errors: {}, unavailable_models: [], benchmark: { batch_size: 1, warmup_iterations: 5, repeats: 30 } })
 })
 
 describe('upload validation and probability formatting', () => {
@@ -71,6 +72,32 @@ describe('classifier', () => {
     expect(api.predict).toHaveBeenLastCalledWith(expect.any(File), 'custom_cnn', expect.any(AbortSignal))
     await user.click(screen.getByRole('button', { name: 'Compare with MobileNetV2' }))
     expect(await screen.findByText('Classified with MobileNetV2')).toBeInTheDocument()
+  })
+  it('classifies the same image with all three models sequentially', async () => {
+    const user = userEvent.setup()
+    const image = new File(['synthetic PNG'], 'same-item.png', { type: 'image/png' })
+    page(); await screen.findByText('API connected'); choose(image)
+    expect(screen.getAllByRole('radio')).toHaveLength(3)
+    expect(screen.getByRole('radio', { name: /MobileNetV2/ })).toBeChecked()
+    expect(screen.getByText('Highest measured classification accuracy')).toBeInTheDocument()
+    await user.click(screen.getByRole('radio', { name: /ResNet50/ }))
+    vi.mocked(api.predict).mockImplementation(async (_image, id) => prediction(id))
+    await user.click(screen.getByRole('button', { name: 'Classify image' }))
+    await screen.findByText('Classified with ResNet50')
+    await user.dblClick(screen.getByRole('button', { name: 'Compare with Custom CNN' }))
+    await screen.findByText('Classified with Custom CNN')
+    await user.click(screen.getByRole('button', { name: 'Compare with MobileNetV2' }))
+    await screen.findByText('Classified with MobileNetV2')
+    expect(vi.mocked(api.predict).mock.calls.map(call => call[1])).toEqual(['resnet50', 'custom_cnn', 'mobilenet_v2'])
+    expect(vi.mocked(api.predict).mock.calls.every(call => call[0] === image)).toBe(true)
+  })
+  it('keeps the default and degrades only ResNet50 when it is unavailable', async () => {
+    vi.mocked(api.models).mockResolvedValue({ default_model: 'mobilenet_v2', models: availability.map(item => ({ ...item, available: item.model_id !== 'resnet50' })) })
+    page(); await screen.findByText('API degraded'); choose()
+    expect(screen.getByRole('radio', { name: /ResNet50/ })).toBeDisabled()
+    expect(screen.getByRole('radio', { name: /MobileNetV2/ })).toBeChecked()
+    expect(screen.getByRole('button', { name: 'Classify image' })).toBeEnabled()
+    expect(screen.getByText(/ResNet50 is unavailable/)).toBeInTheDocument()
   })
   it('never falls back when MobileNetV2 is unavailable', async () => {
     vi.mocked(api.models).mockResolvedValue({ default_model: 'mobilenet_v2', models: availability.map(item => ({ ...item, available: item.model_id === 'custom_cnn' })) })
@@ -132,6 +159,37 @@ describe('classifier', () => {
 })
 
 describe('insights and navigation', () => {
+  it('renders all three models and the independent ResNet50 fine-tuning boundary', async () => {
+    const user = userEvent.setup()
+    page('/insights')
+    await act(async () => { await vi.dynamicImportSettled() })
+    expect((await screen.findAllByText('90.0%')).length).toBeGreaterThan(0)
+    expect(screen.getByRole('columnheader', { name: 'ResNet50' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'ResNet50' }))
+    expect(await screen.findByText('ResNet50 · raw confusion matrix')).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: 'ResNet50 training and validation accuracy' })).toBeInTheDocument()
+    expect(screen.getByText(/Feature extraction ends after epoch 2/)).toHaveTextContent('Fine-tuning begins at epoch 3')
+    expect(screen.getAllByText('16').length).toBeGreaterThan(0)
+    expect(screen.getByText(/Checkpoint size is disk storage, not runtime RAM/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'ResNet50' }).querySelector('.model-swatch')).toHaveStyle({ background: 'var(--chart-tertiary)' })
+  })
+  it('isolates unavailable ResNet50 metrics and history from the other models', async () => {
+    vi.mocked(api.metrics).mockResolvedValue({ status: 'degraded', models: { custom_cnn: metrics(.7), mobilenet_v2: metrics(.8) }, unavailable_models: ['resnet50'] })
+    vi.mocked(api.experiments).mockResolvedValue({ status: 'degraded', models: { custom_cnn: experiment('custom_cnn'), mobilenet_v2: experiment('mobilenet_v2') }, unavailable_models: ['resnet50'], errors: { resnet50: 'Unavailable' }, benchmark: {} })
+    vi.mocked(api.modelMetrics).mockImplementation(async id => {
+      if (id === 'resnet50') throw new ApiError(503, 'Unavailable')
+      return { model_id: id, metrics: metrics(.8) }
+    })
+    const user = userEvent.setup()
+    page('/insights')
+    await screen.findByText(/Some model metrics are unavailable/)
+    await user.click(screen.getByRole('button', { name: 'ResNet50' }))
+    expect(await screen.findByText('Detailed metrics for ResNet50 are unavailable.')).toBeInTheDocument()
+    expect(screen.getByText(/Training history for ResNet50 is unavailable/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Custom CNN' }))
+    expect(await screen.findByText('Custom CNN · raw confusion matrix')).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: 'Custom CNN training and validation accuracy' })).toBeInTheDocument()
+  })
   it('renders actual mocked API metrics, matrices and stage transition', async () => {
     const user = userEvent.setup()
     page('/insights')

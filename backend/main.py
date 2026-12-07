@@ -25,7 +25,7 @@ def create_app(settings=None, service=None):
         finally:
             app.state.service.close()
 
-    app = FastAPI(title="EcoSort AI API", version="0.1.0", lifespan=lifespan)
+    app = FastAPI(title="EcoSort AI API", version="1.1.0", lifespan=lifespan)
     app.add_middleware(CORSMiddleware, allow_origins=CORS_ORIGINS,
                        allow_methods=["GET", "POST"], allow_headers=["Content-Type"])
     app.include_router(router)
