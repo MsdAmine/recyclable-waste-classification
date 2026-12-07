@@ -93,8 +93,7 @@ Use **Use camera** only if physical camera permission and hardware are available
 Capture one item or cancel, showing that closing stops the preview. If permission
 is denied or no camera is present, explain the visible message, close the camera,
 and select the prepared new photo with **Choose an image**. Continue the same
-three-model comparison. Earlier camera verification concerned the original models;
-physical-camera capture and ResNet50 classification still need manual verification.
+three-model comparison. Physical-camera capture and ResNet50 inference have been verified. Use adequate lighting and remember that correct predictions are not guaranteed.
 Simulated lifecycle tests additionally cover delayed permissions,
 duplicate capture prevention and camera resource cleanup.
 

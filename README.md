@@ -511,7 +511,7 @@ It is larger and more resource-intensive than MobileNetV2.
 - Issue #15: Camera/status integration corrections, local launcher and demo guide implemented.
 - Issue #19: ResNet50 architecture, two-stage trainer and full CPU training completed.
 - Issue #21: Three-model scientific evaluation completed successfully.
-- Issue #23: Three-model FastAPI/React integration implemented; final live verification remains separate.
+- Issue #23: Three-model FastAPI/React integration and live verification completed.
 - Public deployment remains outside the current scope.
 
 ## MobileNetV2 experimental results
@@ -846,9 +846,7 @@ metrics/histories without inference or duplicate instances. Process working set
 rose from 353.25 MiB before loading to 641.47 MiB afterward. This is one observed
 startup footprint, not peak prediction RAM or a portable memory guarantee.
 
-Final live three-model UI and physical-camera verification are separate manual
-steps. Earlier camera checks for the original application do not establish
-successful ResNet50 physical-camera classification. Academic deliverables and
+Live three-model API and UI verification, physical-camera capture and ResNet50 inference were completed on December 7, 2026. Camera predictions remain sensitive to lighting, framing and image quality. Academic deliverables and
 personal screenshots remain private and outside repository content.
 
 Optional environment configuration (set before starting Uvicorn):
