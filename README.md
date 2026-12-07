@@ -458,6 +458,45 @@ new `--output-dir` for another run. A custom output directory gets its own
 paths separate from default training directories. Custom CNN code and artifacts
 remain unchanged. Full training results are documented below; dataset limitations still apply.
 
+## ResNet50 transfer learning
+
+`src.models.resnet50.build_resnet50(weights="imagenet")` accepts float32
+224x224x3 RGB images in [0,255]. A registered, serializable preprocessing layer
+converts RGB to BGR and subtracts ImageNet means, matching
+`tf.keras.applications.resnet50.preprocess_input`. Normalization stays inside the
+saved model; do not rescale inputs separately. When loading a checkpoint in a new
+Python process, import `src.models.resnet50` first to register this layer.
+
+The ImageNet ResNet50 backbone (`include_top=False`) feeds global average pooling,
+Dense(128, ReLU), Dropout(0.3), and Dense(6, Softmax). The trainer follows the
+MobileNetV2 conventions: frozen backbone for up to 10 epochs with Adam 1e-3,
+then reload the best Stage 1 checkpoint and fine-tune the last 30 backbone layers
+except BatchNormalization for up to 10 epochs with a new Adam optimizer at 1e-5.
+Backbone BatchNormalization stays frozen and in inference mode. Both stages use
+independent val_loss checkpoints, EarlyStopping patience 3, and
+ReduceLROnPlateau patience 2/factor 0.5. The lowest validation loss selects the
+final checkpoint across stages; ties favor Stage 1.
+
+Existing manifests, training-only augmentation/class weights, seed 42 are reused. The default batch size is 32; the recorded experiment used 16. No test split is evaluated. Epochs, learning rates, batch size,
+fine-tuning layer count, and output directory are configurable:
+
+```powershell
+.\.venv\Scripts\python.exe -m src.training.train_resnet50 --stage1-epochs 10 --stage2-epochs 10 --stage1-learning-rate 0.001 --stage2-learning-rate 0.00001 --batch-size 32 --fine-tune-layers 30 --output-dir models/resnet50
+```
+
+The first training run may download ImageNet weights. Offline tests use
+`weights=None`. Training will generate ignored `models/resnet50/` artifacts:
+`stage1_best.keras`, `stage2_best.keras`, selected `best_model.keras`, staged
+`history.csv`, and `training_summary.json` containing actual metrics, timings,
+parameter counts, configuration, software versions and manifest checksums.
+Accuracy/loss curves go to `reports/figures/resnet50_{accuracy,loss}.png`.
+Existing artifacts are never overwritten; a custom output directory receives its
+own `figures/` subdirectory. Synthetic runs require isolated temporary directories.
+
+**ResNet50 training is complete; held-out test evaluation remains pending.** Backend, frontend,
+and evaluation integration remain unchanged; ResNet50 is not yet an application
+model. It is larger and more resource-intensive than MobileNetV2.
+
 ## Current development status
 
 - Issue #1: Project initialization completed.
@@ -468,6 +507,7 @@ remain unchanged. Full training results are documented below; dataset limitation
 - Issue #11: Local FastAPI inference service completed.
 - Issue #13: React classifier, insights dashboard and project pages implemented.
 - Issue #15: Camera/status integration corrections, local launcher and demo guide implemented.
+- Issue #19: ResNet50 architecture, two-stage trainer and full CPU training completed.
 - Public deployment remains outside the current scope.
 
 ## MobileNetV2 experimental results
@@ -842,3 +882,30 @@ Academic documents are maintained separately from this public repository.
 
 The application is intended for local academic demonstration.
 Public deployment remains outside the current scope.
+
+### ResNet50 experimental training results
+
+Full CPU training completed successfully on December 7, 2026.
+
+| Metric | Result |
+|---|---:|
+| Total parameters | 23,850,758 |
+| Batch size | 16 |
+| Training samples | 1,767 |
+| Validation samples | 381 |
+| Stage 1 epochs completed | 10 |
+| Stage 2 epochs completed | 5 |
+| Selected stage | Stage 2 |
+| Best epoch within selected stage | 2 |
+| Validation accuracy | 90.55% |
+| Validation loss | 0.3095 |
+| Total training duration | 1,219.84 seconds |
+| Selected checkpoint size | 203.72 MiB |
+
+The selected checkpoint minimizes validation loss across both
+training stages. The held-out test set has not been evaluated.
+
+Checkpoint loading and single-image inference were verified
+in a separate Python process.
+
+ResNet50 used batch size 16 instead of 32 to reduce memory pressure.
